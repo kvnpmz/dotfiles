@@ -1,8 +1,8 @@
 #!/usr/bin/env lua5.4
 -- vgroup: Phase 1 conservative video duplicate-candidate grouper.
 -- Lua 5.4 standard library only. Source videos are opened only by ffprobe/ffmpeg.
-local ALGORITHM_VERSION = "vgroup-phase1-1"
-local FEATURE_VERSION = "gray16-ahash-dhash-pearson-v1"
+local ALGORITHM_VERSION = "vgroup-phase1-2"
+local FEATURE_VERSION = "gray16-ahash-dhash-pearson-v2"
 local GENERATOR_VERSION = "ffmpeg-single-frame-512-v1"
 local DEFAULT_ROOT = "/home/kevin/zz_mix/cg/videos"
 local DEFAULT_OUTPUT = "/home/kevin/zz_mix/cg/video-groups"
@@ -32,7 +32,7 @@ local function capture(command)
   if not p then return nil, err end
   local data = p:read("*a")
   local ok, why, code = p:close()
-  if ok ~= true and data == "" then return nil, tostring(why or code) end
+  if ok ~= true then return nil, tostring(why or code or "command failed") end
   return data or "", ""
 end
 local function timeout_capture(command, seconds)
@@ -40,9 +40,9 @@ local function timeout_capture(command, seconds)
 end
 local function pct_byte(b) return string.format("%%%02X", b) end
 local function esc(s)
-  return (tostring(s):gsub("[%%\t\r\n]", function(c)
+  return (tostring(s):gsub("[%%\t\r\n|]", function(c)
     if c == "%" then return "%25" elseif c == "\t" then return "%09"
-    elseif c == "\r" then return "%0D" else return "%0A" end
+    elseif c == "\r" then return "%0D" elseif c == "|" then return "%7C" else return "%0A" end
   end))
 end
 local function unesc(s)
@@ -59,7 +59,7 @@ local function uri_encode_path(path)
   for i = 1, #path do
     local b = path:byte(i)
     if (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
-      or b == 45 or b == 46 or b == 95 or b == 126 then
+      or b == 45 or b == 46 or b == 47 or b == 95 or b == 126 then
       out[#out + 1] = string.char(b)
     else out[#out + 1] = pct_byte(b) end
   end
@@ -76,11 +76,15 @@ end
 local function under(path, parent)
   return path == parent or path:sub(1, #parent + 1) == parent .. "/"
 end
-local function lexical_absolute(path)
+local function absolute_spelling(path)
   if path:sub(1, 1) ~= "/" then
     local cwd = assert(capture("pwd"))
-    path = trim(cwd) .. "/" .. path
+    return trim(cwd) .. "/" .. path
   end
+  return path
+end
+local function lexical_absolute(path)
+  path = absolute_spelling(path)
   local parts = {}
   for part in path:gmatch("[^/]+") do
     if part == "." then
@@ -96,24 +100,20 @@ local function md5(text)
   return value and value:lower()
 end
 local function stat_file(path)
-  local data, err = capture("stat -c '%s\t%y' -- " .. q(path))
+  local data, err = capture("stat -c '%s\t%Y\t%y' -- " .. q(path))
   if not data then return nil, err end
-  local size, date = data:match("^(%d+)\t(.+)$")
+  local size, epoch, date = data:match("^(%d+)\t(-?%d+)\t(.+)$")
   if not size then return nil, "cannot parse stat" end
   local nanos = date:match("%.(%d+)")
-  nanos = nanos and nanos:sub(1, 9):gsub("(%d)", "%1") or "000000000"
+  nanos = nanos and nanos:sub(1, 9) or "000000000"
   nanos = nanos .. string.rep("0", 9 - #nanos)
-  return {path = path, size = tonumber(size), mtime_ns = nanos, mtime_s = tonumber(nanos:sub(1, 1) == "0" and nanos or nanos)}
-end
-local function seconds_from_ns(ns)
-  -- Compare second and nanoseconds directly to avoid floating-point rounding.
-  return tostring(ns):sub(1, -10), tostring(ns):sub(-9)
+  return {path = path, size = tonumber(size), mtime_ns = tostring(epoch) .. nanos, mtime_s = tonumber(epoch)}
 end
 local function same_mtime_second(ns, thumb_epoch)
   local sec = tostring(ns):sub(1, -10)
   local n = tonumber(thumb_epoch)
-  if not n or n ~= n or math.abs(n) == math.huge then return false end
-  return math.abs(n - tonumber(sec)) <= 1.01
+  if not n or n ~= n or math.abs(n) == math.huge or n ~= math.floor(n) then return false end
+  return n == tonumber(sec)
 end
 local function read_lines(path)
   local f = io.open(path, "rb")
@@ -147,51 +147,121 @@ local function tsv(header, rows)
   end
   return table.concat(out, "\n") .. "\n"
 end
+local function resolved_path(path)
+  local data, err = capture("realpath -m -z -- " .. q(path))
+  if not data then return nil, err end
+  local value = data:match("^([^%z]+)%z")
+  if not value then return nil, "realpath returned no NUL-delimited path" end
+  return value
+end
+local validate_destination
 local function mkdir_safe(path, checked)
-  if under(path, checked.source) then die("refusing output/state path under source: " .. path) end
+  path = validate_destination(path, checked)
   local ok, err = shell_status("mkdir -p -- " .. q(path))
   if not ok then die("cannot create directory " .. path .. ": " .. err) end
+  validate_destination(path, checked)
 end
-local function validate_destination(path, checked)
+validate_destination = function(path, checked)
   path = lexical_absolute(path)
   if under(path, checked.source) then die("refusing output/state path equal to or under source: " .. path) end
-  local partial = ""
+  local resolved = assert(resolved_path(path))
+  if under(resolved, checked.source_resolved) then
+    die("refusing resolved output/state path equal to or under source: " .. resolved)
+  end
+  local source_parts = {}
+  for component in checked.source:gmatch("[^/]+") do source_parts[#source_parts + 1] = component end
+  local partial, index = "", 0
   for component in path:gmatch("[^/]+") do
+    index = index + 1
     partial = partial .. "/" .. component
     local islink = capture("test -L " .. q(partial) .. " && printf yes || printf no")
-    if islink == "yes" then die("refusing symlink in generated destination: " .. partial) end
+    -- A symlink shared with the lexical source root is a common safe ancestor.
+    -- Symlinks in output/state-only components are refused.
+    if islink == "yes" and not (source_parts[index] == component) then
+      die("refusing symlink in generated destination: " .. partial)
+    end
   end
   return path
 end
-local temp_counter = 0
+local function unique_temp(template, checked)
+  validate_destination(template, checked)
+  local data, err = capture("mktemp -- " .. q(template) .. " && printf '\\0'")
+  if not data then return nil, err end
+  local temp = data:match("^(.*)\n%z")
+  if not temp then return nil, "mktemp returned no NUL-delimited path" end
+  temp = validate_destination(temp, checked)
+  if capture("{ test -f " .. q(temp) .. " && test ! -L " .. q(temp) .. "; } && printf yes || printf no") ~= "yes" then
+    return nil, "mktemp did not create a regular non-symlink file"
+  end
+  return temp
+end
 local function atomic_write(path, data, checked)
   path = validate_destination(path, checked)
-  temp_counter = temp_counter + 1
-  local temp = path .. ".tmp-" .. tostring(os.time()) .. "-" .. tostring(os.getenv("PPID") or "0") .. "-" .. temp_counter
-  while capture("test -e " .. q(temp) .. " && printf yes || printf no") == "yes" do
-    temp_counter = temp_counter + 1
-    temp = path .. ".tmp-" .. tostring(os.time()) .. "-" .. tostring(os.getenv("PPID") or "0") .. "-" .. temp_counter
-  end
-  local f, err = io.open(temp, "wb")
-  if not f then die("cannot write " .. temp .. ": " .. tostring(err)) end
-  assert(f:write(data)); assert(f:close())
+  local temp, err = unique_temp(path .. ".tmp.XXXXXX", checked)
+  if not temp then die("cannot create unique temp for " .. path .. ": " .. tostring(err)) end
+  local f, open_err = io.open(temp, "r+b")
+  if not f then die("cannot open unique temp " .. temp .. ": " .. tostring(open_err)) end
+  if not f:write(data) or not f:close() then die("cannot write unique temp " .. temp) end
+  validate_destination(temp, checked)
   local ok, why = os.rename(temp, path)
   if not ok then die("atomic rename failed for " .. path .. ": " .. tostring(why)) end
+  if capture("{ test -f " .. q(path) .. " && test ! -L " .. q(path) .. "; } && printf yes || printf no") ~= "yes" then
+    die("atomic output is not a regular non-symlink file: " .. path)
+  end
 end
 local function copy_file(src, dst, checked)
   dst = validate_destination(dst, checked)
+  local temp, temp_err = unique_temp(dst .. ".tmp.XXXXXX", checked)
+  if not temp then return false, temp_err end
   local in_f, err = io.open(src, "rb")
-  if not in_f then return false, err end
-  local out_f, err2 = io.open(dst, "wb")
-  if not out_f then in_f:close(); return false, err2 end
+  if not in_f then os.remove(temp); return false, err end
+  local out_f, err2 = io.open(temp, "r+b")
+  if not out_f then in_f:close(); os.remove(temp); return false, err2 end
   while true do
     local block = in_f:read(65536)
     if not block then break end
-    if not out_f:write(block) then in_f:close(); out_f:close(); return false, "copy write failed" end
+    if not out_f:write(block) then in_f:close(); out_f:close(); os.remove(temp); return false, "copy write failed" end
   end
   in_f:close()
-  if not out_f:close() then return false, "copy close failed" end
+  if not out_f:close() then os.remove(temp); return false, "copy close failed" end
+  validate_destination(temp, checked); validate_destination(dst, checked)
+  local ok, why = os.rename(temp, dst)
+  if not ok then os.remove(temp); return false, why end
   return true
+end
+local function current_pid()
+  local f = io.open("/proc/self/stat", "rb")
+  if f then local data = f:read("*a"); f:close(); local pid = data and data:match("^(%d+)"); if pid then return pid end end
+  return assert(capture('printf %s "$PPID"')):match("^(%d+)")
+end
+local function cleanup_staging(out, checked)
+  out = validate_destination(out, checked)
+  local data, err = capture("find -P " .. q(out) .. " -mindepth 1 -maxdepth 1 -type d -name '.staging-*' -print0")
+  if not data then return end
+  local prefix = out .. "/"
+  for path in data:gmatch("([^%z]+)%z") do
+    local relative = path:sub(1, #prefix) == prefix and path:sub(#prefix + 1) or ""
+    local owned = relative ~= "" and not relative:find("/", 1, true) and relative:match("^%.staging%-")
+    if owned and capture("{ test -d " .. q(path) .. " && test ! -L " .. q(path) .. "; } && printf yes || printf no") == "yes" then
+      local marker = path .. "/.vgroup-owner"
+      if capture("{ test -f " .. q(marker) .. " && test ! -L " .. q(marker) .. "; } && printf yes || printf no") == "yes" then
+        local f = io.open(marker, "rb")
+        local owner = f and f:read("*a"); if f then f:close() end
+        local pid, created
+        if owner then pid, created = owner:match("^(%d+)\n(%d+)") end
+        pid, created = tonumber(pid), tonumber(created)
+        if pid and created and pid > 0 and pid == math.floor(pid) then
+          local alive = capture("kill -0 " .. tostring(pid) .. " 2>/dev/null && printf yes || printf no") == "yes"
+          if not alive or os.time() - created > 86400 then
+            -- find -P selected only a direct real directory; rm -rf never follows symlinks.
+            validate_destination(path, checked)
+            local removed, remove_err = shell_status("/bin/rm -rf -- " .. q(path))
+            if not removed then die("cannot clean owned staging " .. path .. ": " .. remove_err) end
+          end
+        end
+      end
+    end
+  end
 end
 
 local opts = {
@@ -235,16 +305,19 @@ while i <= #arg do
     print("       [--duration-window 15] [--min-duration 20] [--max-group-size 80]")
     print("       [--thumb-cache DIR] [--no-generate-missing] [--refresh-durations]")
     print("       [--refresh-features] [--dry-run] [--help]")
+    print("Defaults: --root " .. opts.root .. " --output " .. opts.output .. " --state " .. opts.state)
+    print("          --thumb-cache " .. opts.thumb_cache)
     print("Creates conservative candidate groups, never confirmed-duplicate claims.")
     os.exit(0)
   else die("unknown argument: " .. a) end
   i = i + 1
 end
-opts.root = lexical_absolute(opts.root)
+opts.root = absolute_spelling(opts.root)
 opts.output = lexical_absolute(opts.output)
 opts.state = lexical_absolute(opts.state)
 opts.thumb_cache = lexical_absolute(opts.thumb_cache)
-local checked = {source = opts.root}
+local checked = {source = lexical_absolute(opts.root)}
+checked.source_resolved = assert(resolved_path(opts.root))
 validate_destination(opts.output, checked)
 validate_destination(opts.state, checked)
 if under(opts.output, opts.state) or under(opts.state, opts.output) then
@@ -277,6 +350,13 @@ local function issue(kind, path, detail)
 end
 local before = inventory()
 print(string.format("Inventory: %d supported video files", #before))
+if opts.dry_run then
+  print(string.format("Dry-run plan: up to %d duration probes, %d potential candidate inputs, 0 output/state writes.", #before, #before))
+  print("Dry-run does not probe media, generate/copy thumbnails, or predict final group counts.")
+  os.exit(0)
+end
+mkdir_safe(opts.output, checked)
+cleanup_staging(opts.output, checked)
 local root_hash = assert(md5(opts.root))
 local duration_dir = opts.state .. "/caches/" .. root_hash
 local feature_dir = opts.state .. "/caches/" .. root_hash
@@ -288,9 +368,10 @@ local feature_header = {"path", "size", "mtime_ns", "thumb_path", "thumb_size", 
 local _, old_duration_rows = read_tsv(duration_cache_path)
 local duration_cache = {}
 for _, row in ipairs(old_duration_rows) do
-  duration_cache[row.path .. "\0" .. row.size .. "\0" .. row.mtime_ns] = row
+  duration_cache[tostring(row.path) .. "\0" .. tostring(row.size) .. "\0" .. tostring(row.mtime_ns)] = row
 end
-local probe_version = trim((select(1, assert(capture("ffprobe -version"))) or ""):match("^([^\n]+)")) or "unknown"
+local probe_version_output = assert(capture("ffprobe -version"))
+local probe_version = trim(probe_version_output:match("^([^\n]+)") or "unknown")
 
 local function positive_duration(s)
   local n = tonumber(s)
@@ -365,7 +446,7 @@ local function validate_system_thumb(path, st)
   local info = thumb_info(path)
   if not info then return nil, "image unreadable or dimensions unusable" end
   if info.uri == "" then return nil, "missing Thumb::URI metadata" end
-  local decoded = uri_decode_path(trim(info.uri))
+  local decoded = uri_decode_path(trim(info.uri):gsub("^file://", ""))
   if decoded ~= st.path then return nil, "Thumb::URI does not map to source" end
   if not same_mtime_second(st.mtime_ns, info.thumb_mtime) then return nil, "thumbnail mtime is stale" end
   return info
@@ -378,20 +459,22 @@ local function resolve_system_thumbnail(st)
     local candidate = opts.thumb_cache .. "/" .. size .. "/" .. digest .. ".png"
     if capture("test -f " .. q(candidate) .. " && printf yes || printf no") == "yes" then
       local info, why = validate_system_thumb(candidate, st)
-      tried[#tried + 1] = size .. ": " .. (why or "valid")
-      if info then info.source = "system:" .. size; return info end
+      if info then
+        if #tried > 0 then issue("stale/unreadable cache", st.path, table.concat(tried, "; ")) end
+        info.source = "system:" .. size; return info
+      end
+      tried[#tried + 1] = size .. ": " .. (why or "invalid")
     end
   end
   return nil, table.concat(tried, "; ")
 end
 local function validate_generated_thumb(st, info)
-  if not info or info.uri ~= "" then return nil end
-  if not same_mtime_second(st.mtime_ns, info.thumb_mtime) then return nil end
+  -- The sidecar is authoritative for our own JPEGs; they need no Thumb:: metadata.
   return info
 end
 local thumbnails = {}
 local function generate_thumbnail(st)
-  local key = assert(md5(st.path .. "\0" .. st.size .. "\0" .. st.mtime_ns))
+  local key = assert(md5(tostring(#st.path) .. ":" .. st.path .. ":" .. st.size .. ":" .. st.mtime_ns))
   local final = thumb_dir .. "/" .. key .. ".jpg"
   local sidecar = final .. ".tsv"
   local _, rows = read_tsv(sidecar)
@@ -411,21 +494,18 @@ local function generate_thumbnail(st)
   mkdir_safe(thumb_dir, checked)
   validate_destination(final, checked); validate_destination(sidecar, checked)
   local seek = math.max(1, math.min(10, st.duration * 0.10))
-  local temp = final .. ".tmp-" .. tostring(os.time()) .. "-" .. tostring(os.getpid and os.getpid() or 0) .. "-" .. tostring(temp_counter + 1)
-  temp_counter = temp_counter + 1
-  while capture("test -e " .. q(temp) .. " && printf yes || printf no") == "yes" do
-    temp_counter = temp_counter + 1
-    temp = final .. ".tmp-" .. tostring(os.time()) .. "-" .. tostring(os.getpid and os.getpid() or 0) .. "-" .. temp_counter
-  end
+  local temp, temp_err = unique_temp(final .. ".tmp.XXXXXX.jpg", checked)
+  if not temp then issue("generation failure", st.path, temp_err); return nil, temp_err end
   local command = "ffmpeg -v error -nostdin -y -ss " .. string.format("%.6f", seek) .. " -i " .. q(st.path)
     .. " -frames:v 1 -vf " .. q("scale=w='min(512,iw)':h='min(512,ih)':force_original_aspect_ratio=decrease")
-    .. " -update 1 " .. q(temp)
+    .. " -f image2 -update 1 " .. q(temp)
   local ok, why = shell_status("timeout --foreground 45 " .. command)
-  if not ok then issue("generation failure", st.path, why); return nil, why end
+  if not ok then os.remove(temp); issue("generation failure", st.path, why); return nil, why end
   local info = thumb_info(temp)
-  if not info then issue("generation failure", st.path, "generated image missing, empty, or unreadable"); return nil end
+  if not info then os.remove(temp); issue("generation failure", st.path, "generated image missing, empty, or unreadable"); return nil end
+  validate_destination(temp, checked); validate_destination(final, checked)
   local renamed, rename_err = os.rename(temp, final)
-  if not renamed then issue("generation failure", st.path, tostring(rename_err)); return nil end
+  if not renamed then os.remove(temp); issue("generation failure", st.path, tostring(rename_err)); return nil end
   info = thumb_info(final)
   if not info then issue("generation failure", st.path, "generated output failed validation"); return nil end
   local header = {"source_path", "source_size", "source_mtime_ns", "thumbnail_path", "thumbnail_size", "thumbnail_mtime_ns", "generator", "created_timestamp"}
@@ -448,10 +528,8 @@ for index, st in ipairs(eligible) do
   if index % 100 == 0 then print(string.format("Thumbnail progress: %d/%d", index, #eligible)) end
 end
 
-local function extract_feature(st)
-  local thumb = st.thumb
-  local gray, err = timeout_capture("magick " .. q(thumb.path) .. " -auto-orient -colorspace Gray -resize 16x16! -depth 8 gray:-", 20)
-  if not gray or #gray ~= 256 then return nil, err or "grayscale sample is not 256 bytes" end
+local function derive_feature(gray, aspect)
+  if not gray or #gray ~= 256 then return nil end
   local sum = 0
   for i = 1, 256 do sum = sum + gray:byte(i) end
   local mean = sum / 256
@@ -460,22 +538,44 @@ local function extract_feature(st)
   local stddev = math.sqrt(variance / 256)
   local ahash, dhash = 0, 0
   for i = 1, 256 do if gray:byte(i) >= mean then ahash = (ahash << 1) | 1 else ahash = ahash << 1 end end
-  for y = 0, 15 do for x = 0, 14 do
+  -- A 64-bit difference hash: horizontal comparisons on an 8x8 sampled grid.
+  for y = 0, 15, 2 do for x = 0, 14, 2 do
     local left = gray:byte(y * 16 + x + 1)
-    local right = gray:byte(y * 16 + x + 2)
+    local right = gray:byte(y * 16 + x + 3)
     dhash = (dhash << 1) | ((left > right) and 1 or 0)
   end end
-  local grayhex = hex(gray)
   local ah = string.format("%016x", ahash)
   local dh = string.format("%016x", dhash)
-  local low = stddev < LOW_STDDEV or dh == "0000000000000000" or ah == "0000000000000000"
+  local low = stddev < LOW_STDDEV or dh == "0000000000000000"
   return {gray = gray, ahash = ah, dhash = dh, stddev = stddev, low_information = low,
-    zero_hash = (dh == "0000000000000000" or ah == "0000000000000000"), aspect = thumb.width / thumb.height}
+    zero_hash = dh == "0000000000000000", aspect = aspect}
+end
+local function extract_feature(st)
+  local thumb = st.thumb
+  local gray, err = timeout_capture("magick " .. q(thumb.path) .. " -auto-orient -colorspace Gray -resize 16x16! -depth 8 gray:-", 20)
+  if not gray or #gray ~= 256 then return nil, err or "grayscale sample is not 256 bytes" end
+  return derive_feature(gray, thumb.width / thumb.height)
+end
+local function valid_cached_feature(row, thumb)
+  if not row.gray or #row.gray ~= 512 or not row.gray:match("^[0-9a-fA-F]+$") then return nil end
+  if type(row.ahash) ~= "string" or #row.ahash ~= 16 or not row.ahash:match("^[0-9a-fA-F]+$") or not tonumber(row.ahash, 16) then return nil end
+  if type(row.dhash) ~= "string" or #row.dhash ~= 16 or not row.dhash:match("^[0-9a-fA-F]+$") or not tonumber(row.dhash, 16) then return nil end
+  if type(row.stddev) ~= "string" or type(row.aspect) ~= "string" then return nil end
+  local stddev, aspect = tonumber(row.stddev), tonumber(row.aspect)
+  if not stddev or stddev ~= stddev or stddev < 0 or stddev > 127.5 then return nil end
+  if not aspect or aspect ~= aspect or aspect <= 0 or math.abs(aspect) == math.huge then return nil end
+  if (row.low_information ~= "0" and row.low_information ~= "1") or (row.zero_hash ~= "0" and row.zero_hash ~= "1") then return nil end
+  local feature = derive_feature(fromhex(row.gray), thumb.width / thumb.height)
+  if not feature or feature.ahash ~= row.ahash:lower() or feature.dhash ~= row.dhash:lower() then return nil end
+  if math.abs(feature.stddev - stddev) > 0.000001 then return nil end
+  if math.abs(feature.aspect - aspect) > 0.000001 then return nil end
+  if feature.low_information ~= (row.low_information == "1") or feature.zero_hash ~= (row.zero_hash == "1") then return nil end
+  return feature
 end
 local _, old_feature_rows = read_tsv(feature_cache_path)
 local feature_cache = {}
 for _, row in ipairs(old_feature_rows) do
-  local key = row.path .. "\0" .. row.size .. "\0" .. row.mtime_ns .. "\0" .. row.thumb_path .. "\0" .. row.thumb_size .. "\0" .. row.thumb_mtime_ns .. "\0" .. row.algorithm
+  local key = tostring(row.path) .. "\0" .. tostring(row.size) .. "\0" .. tostring(row.mtime_ns) .. "\0" .. tostring(row.thumb_path) .. "\0" .. tostring(row.thumb_size) .. "\0" .. tostring(row.thumb_mtime_ns) .. "\0" .. tostring(row.algorithm)
   feature_cache[key] = row
 end
 local feature_rows = {}
@@ -486,11 +586,11 @@ for _, st in ipairs(eligible) do
   else
     local key = st.path .. "\0" .. st.size .. "\0" .. st.mtime_ns .. "\0" .. st.thumb.path .. "\0" .. st.thumb.size .. "\0" .. st.thumb.mtime_ns .. "\0" .. FEATURE_VERSION
     local cached = not opts.refresh_features and feature_cache[key]
-    if cached and #cached.gray == 512 then
-      st.feature = {gray = fromhex(cached.gray), ahash = cached.ahash, dhash = cached.dhash,
-        stddev = tonumber(cached.stddev), low_information = cached.low_information == "1" or cached.low_information == "true",
-        zero_hash = cached.zero_hash == "1" or cached.zero_hash == "true", aspect = tonumber(cached.aspect) or (st.thumb.width / st.thumb.height)}
+    local validated = cached and valid_cached_feature(cached, st.thumb)
+    if validated then
+      st.feature = validated
     else
+      if cached then issue("stale/unreadable cache", st.thumb.path, "invalid feature cache row ignored and refreshed") end
       local feature, why = extract_feature(st)
       if feature then st.feature = feature
       else issue("stale/unreadable cache", st.thumb.path, "feature extraction failed: " .. (why or "unknown")) end
@@ -507,7 +607,8 @@ for _, st in ipairs(eligible) do
 end
 
 local function hamming(a, b)
-  local x = tonumber(a, 16) ~ tonumber(b, 16)
+  local x, y = tonumber(a, 16), tonumber(b, 16)
+  x = x ~ y
   local count = 0
   for _ = 1, 64 do count = count + (x & 1); x = x >> 1 end
   return count
@@ -527,7 +628,7 @@ local usable = {}
 for _, st in ipairs(eligible) do
   if not st.feature then
   elseif st.feature.low_information then
-    issue("low-information", st.path, "low variance or zero/common hash; excluded from candidate grouping")
+    issue("low-information", st.path, "low-information/logo-like or zero-hash thumbnail; excluded from candidate grouping")
   else usable[#usable + 1] = st end
 end
 local pair_metrics = {}
@@ -542,7 +643,11 @@ for i = 1, #usable do
   for j = i + 1, #usable do
     if math.abs(usable[i].duration - usable[j].duration) <= opts.duration_window then
       local m = compare(usable[i], usable[j])
-      if m.accepted then pair_metrics[usable[i].path .. "\0" .. usable[j].path] = m end
+      if m.accepted then
+        local first, second = usable[i].path, usable[j].path
+        if first > second then first, second = second, first end
+        pair_metrics[first .. "\0" .. second] = m
+      end
     end
   end
 end
@@ -552,14 +657,12 @@ for _, st in ipairs(usable) do by_path[st.path] = st end
 for _, st in ipairs(usable) do
   local chosen
   for _, group in ipairs(groups) do
-    if #group < opts.max_group_size and group.max_duration - group.min_duration <= opts.duration_window
+    if #group.members < opts.max_group_size and group.max_duration - group.min_duration <= opts.duration_window
       and math.abs(st.duration - group.min_duration) <= opts.duration_window
       and math.abs(st.duration - group.max_duration) <= opts.duration_window then
       local all = true
-      for _, member in ipairs(group) do
-        local first, second = member.path, st.path
-        if first > second then first, second = second, first end
-        if not pair_metrics[first .. "\0" .. second] then all = false; break end
+      for _, member in ipairs(group.members) do
+        if not compare(member, st).accepted then all = false; break end
       end
       if all then chosen = group; break end
     end
@@ -604,10 +707,8 @@ local function member_pair_summary(group, st)
   local max_dh, max_ah, min_corr, count = 0, 0, math.huge, 0
   for _, other in ipairs(group.members) do
     if other ~= st then
-      local a, b = st.path, other.path
-      if a > b then a, b = b, a end
-      local m = pair_metrics[a .. "\0" .. b]
-      if m then
+      local m = compare(st, other)
+      if m.accepted then
         max_dh = math.max(max_dh, m.dh); max_ah = math.max(max_ah, m.ah)
         min_corr = math.min(min_corr, m.corr); count = count + 1
       end
@@ -619,16 +720,27 @@ end
 
 print(string.format("Planned candidates: %d eligible, %d usable, %d groups, %d grouped videos",
   #eligible, #usable, #candidate_groups, (function() local n=0; for _,g in ipairs(candidate_groups) do n=n+#g.members end; return n end)()))
-if opts.dry_run then
-  print("Dry-run: no output/state files created; thumbnails are not generated or copied.")
-  os.exit(0)
-end
-
 local now = os.date("!%Y%m%dT%H%M%SZ")
-local suffix = tostring(os.time()) .. "-" .. tostring(os.getenv("PPID") or "0")
-local run_name = now .. "-" .. suffix
-local staging = opts.output .. "/.staging-" .. run_name
+local staging_template = opts.output .. "/.staging-" .. now .. ".XXXXXX"
+validate_destination(staging_template, checked)
+local staging_data, staging_err = capture("mktemp -d -- " .. q(staging_template) .. " && printf '\\0'")
+if not staging_data then die("cannot create exclusive staging directory: " .. tostring(staging_err)) end
+local staging = staging_data and staging_data:match("^(.*)\n%z")
+if not staging then die("mktemp returned no staging path") end
+staging = validate_destination(staging, checked)
+local staging_mode = trim(assert(capture("stat -c '%a' -- " .. q(staging))))
+if staging_mode ~= "700" then die("staging directory is not mode-private") end
+local run_name = staging:match("([^/]+)$"):gsub("^%.staging%-", "")
 local run_path = opts.output .. "/runs/" .. run_name
+local staging_owner_marker = staging .. "/.vgroup-owner"
+local owner_temp, owner_temp_err = unique_temp(staging .. "/.vgroup-owner.tmp.XXXXXX", checked)
+if not owner_temp then die("cannot create staging owner marker: " .. tostring(owner_temp_err)) end
+local owner_file, owner_err = io.open(owner_temp, "r+b")
+if not owner_file then die("cannot open staging owner marker: " .. tostring(owner_err)) end
+assert(owner_file:write(current_pid(), "\n", tostring(os.time()), "\n")); assert(owner_file:close())
+validate_destination(staging_owner_marker, checked)
+local owner_renamed, owner_rename_err = os.rename(owner_temp, staging_owner_marker)
+if not owner_renamed then die("cannot install staging owner marker: " .. tostring(owner_rename_err)) end
 mkdir_safe(staging .. "/groups", checked)
 
 for _, group in ipairs(candidate_groups) do
@@ -649,9 +761,8 @@ for _, group in ipairs(candidate_groups) do
   for i = 1, #group.members do
     for j = i + 1, #group.members do
       local a, b = group.members[i], group.members[j]
-      local first, second = a.path, b.path
-      if first > second then first, second = second, first end
-      local m = assert(pair_metrics[first .. "\0" .. second])
+      local m = compare(a, b)
+      assert(m.accepted, "internal complete-linkage mismatch")
       pair_rows[#pair_rows + 1] = {type = "pair", group = group.id, path = a.path, other_path = b.path,
         duration = math.abs(a.duration - b.duration), dhash = m.dh, ahash = m.ah,
         correlation = string.format("%.6f", m.corr), flags = "complete-linkage", thumbnail = ""}
@@ -672,7 +783,7 @@ local report_rows, candidate_rows = {}, {}
 for _, group in ipairs(candidate_groups) do
   local paths = {}
   for _, st in ipairs(group.members) do
-    paths[#paths + 1] = esc(st.path)
+    paths[#paths + 1] = st.path
     candidate_rows[#candidate_rows + 1] = {group = group.id, path = st.path, size = st.size,
       duration = string.format("%.6f", st.duration), thumbnail_path = st.run_thumb_relative,
       thumbnail_source = st.thumb.source, dhash = st.feature.dhash, ahash = st.feature.ahash,
@@ -680,7 +791,7 @@ for _, group in ipairs(candidate_groups) do
       min_correlation = st.min_pair_corr, flags = member_flags(st)}
   end
   report_rows[#report_rows + 1] = {group = group.id, min_duration = string.format("%.6f", group.min_duration),
-    max_duration = string.format("%.6f", group.max_duration), count = #group.members, members = table.concat(paths, "|")}
+    max_duration = string.format("%.6f", group.max_duration), count = #group.members, members = table.concat(paths, " ; ")}
 end
 atomic_write(staging .. "/report.tsv", tsv({"group", "min_duration", "max_duration", "count", "members"}, report_rows), checked)
 atomic_write(staging .. "/candidates.tsv", tsv({"group", "path", "size", "duration", "thumbnail_path", "thumbnail_source",
@@ -755,9 +866,16 @@ if #changes > 0 then
   io.stderr:write("vgroup: publication aborted; source inventory changed during run:\n" .. table.concat(changes, "\n") .. "\n")
   os.exit(1)
 end
-if capture("test -e " .. q(run_path) .. " && printf yes || printf no") == "yes" then
+validate_destination(run_path, checked)
+if capture("{ test -e " .. q(run_path) .. " || test -L " .. q(run_path) .. "; } && printf yes || printf no") == "yes" then
   die("refusing to replace an existing run: " .. run_path)
 end
+if capture("{ test -f " .. q(staging_owner_marker) .. " && test ! -L " .. q(staging_owner_marker) .. "; } && printf yes || printf no") ~= "yes" then
+  die("staging owner marker is missing or unsafe")
+end
+if not os.remove(staging_owner_marker) then die("cannot remove owned staging marker") end
+mkdir_safe(opts.output .. "/runs", checked)
+validate_destination(run_path, checked)
 local ok, why = os.rename(staging, run_path)
 if not ok then die("cannot publish run: " .. tostring(why)) end
 atomic_write(opts.output .. "/latest.txt", run_path .. "\n", checked)
@@ -765,5 +883,6 @@ mkdir_safe(duration_dir, checked)
 atomic_write(duration_cache_path, tsv(duration_header, duration_rows), checked)
 mkdir_safe(feature_dir, checked)
 atomic_write(feature_cache_path, tsv(feature_header, feature_rows), checked)
+cleanup_staging(opts.output, checked)
 print("Published candidate run: " .. run_path)
 print("Groups: " .. #candidate_groups .. "; grouped videos: " .. grouped_count .. "; issues: " .. #issues)

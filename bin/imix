@@ -2,8 +2,9 @@
 
 TITLE="imix"
 
-DIRECTORY="/run/media/kevin/Storage/files/pictures/private/cutegeekie/images"
+DIRECTORY="/run/media/kevin/Storage/files/music/private/cutegeekie/images"
 PLAYLIST="$(mktemp /tmp/media-shuffle.XXXXXX.m3u)"
+trap '/usr/bin/rm -f "$PLAYLIST"' EXIT INT TERM
 
 TRANSPOSE=2
 IMAGECOUNT=50
@@ -54,6 +55,7 @@ fi
     error_exit "Directory does not exist: $DIRECTORY"
 
 IMAGE_FILES=$(mktemp /tmp/media-files.XXXXXX)
+trap '/usr/bin/rm -f "$PLAYLIST" "$IMAGE_FILES"' EXIT INT TERM
 
 find -L "$(realpath "$DIRECTORY")" -maxdepth 3 -type f \( \
     -iname '*.jpg' -o \

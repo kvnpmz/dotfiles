@@ -51,7 +51,7 @@ h.cmd("argenctl rule add context --app-id \"mpv\" general")
 
 h.cmd("argenctl rule add float --app-id \"one.alynx.showmethekey\"")
 h.cmd("argenctl rule add float --app-id \"org.freedesktop.impl.portal.desktop.kde\"")
-h.cmd("argenctl rule add float --app-id \"org.gnome.Zenity\"")
+h.cmd("argenctl rule add float --app-id \"zenity\" --title \"e1s-language-picker\"")
 h.cmd("argenctl rule add float --app-id \"firefox\" --title \"Picture-in-Picture\"")
 
 h.cmd("argenctl pointer-binding set normal Super BTN_LEFT move-window")

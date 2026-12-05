@@ -49,4 +49,7 @@ printf '\033]P7FFA500\033\\'
 
 source "$HOME/bin/mtp"
 source "$HOME/bin/mtp-off"
+source "$HOME/bin/kindle"
+source "$HOME/bin/kindle-off"
+
 

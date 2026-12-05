@@ -4,6 +4,6 @@ export GOOGLE_API_KEY="no"
 export GOOGLE_DEFAULT_CLIENT_ID="no"
 export GOOGLE_DEFAULT_CLIENT_SECRET="no"
 
-argenctl context switch general
+argenctl context switch browser
 chromium --app=https://shellshock.io >/dev/null 2>&1 &
 

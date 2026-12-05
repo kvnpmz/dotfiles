@@ -12,8 +12,7 @@ cleanup() {
         kill -TERM -- "-$WPV_PGID" 2>/dev/null
         sleep 1
         kill -KILL -- "-$WPV_PGID" 2>/dev/null
-    fi
-
+    fi 
     exit 0
 }
 
@@ -21,7 +20,7 @@ revert_layout() {
     trap - INT TERM EXIT
 
     argenctl context switch general
-    argenctl layout switch stacktile
+    argenctl layout switch monocle
     argenctl context switch terminal
 
     toggle_red
@@ -35,7 +34,7 @@ trap cleanup TERM EXIT
 setsid bash -c '
     for command in "$@"; do
         eval "$command" &>/dev/null &
-        sleep 0.05
+        sleep 0.25
     done
 
     wait
@@ -44,4 +43,3 @@ setsid bash -c '
 WPV_PGID="$!"
 
 wait "$WPV_PGID"
-

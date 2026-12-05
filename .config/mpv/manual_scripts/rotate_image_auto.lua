@@ -15,19 +15,17 @@ local function auto_rotate_image()
         return
     end
 
-    if height > width then
-        mp.commandv(
-            "vf",
-            "set",
-            "format=nv12,transpose=" .. opts.transpose
-        )
+    mp.set_property_number(
+        "video-rotate",
+        (height > width) and (tonumber(opts.transpose) == 1 and 90 or 270) or 0
+    )
 
+    if height > width then
         mp.osd_message("Image Auto Rotate: On")
         mp.msg.info(
             "Image is vertical (" .. width .. "x" .. height .. "), rotating."
         )
     else
-        mp.commandv("vf", "set", "")
         mp.osd_message("Image Auto Rotate: Off")
         mp.msg.info(
             "Image is horizontal (" .. width .. "x" .. height .. "), normal."

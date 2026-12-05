@@ -29,24 +29,21 @@ local function auto_rotate()
     if should_rotate ~= last_state then
         changing = true
 
-        if should_rotate then
-            mp.commandv(
-                "vf",
-                "set",
-                "format=nv12,lavfi=[transpose=" .. opts.transpose .. ",scale=iw:ih]"
-            )
+        mp.set_property_number(
+            "video-rotate",
+            should_rotate and (tonumber(opts.transpose) == 1 and 90 or 270) or 0
+        )
 
+        if should_rotate then
             mp.osd_message("Auto rotate")
         else
-            mp.commandv("vf", "set", "")
-
             mp.osd_message("Auto rotate: off")
         end
 
         last_state = should_rotate
 
         -- allow future reconfigs
-        mp.add_timeout(0.2, function()
+        mp.add_timeout(1, function()
             changing = false
         end)
     end

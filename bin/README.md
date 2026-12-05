@@ -30,6 +30,14 @@ A categorized reference for flat scripts residing in `~/bin`.
   * Legacy manifests retain `SHA256` + two spaces + path; migration reuses only entries with matching metadata and mtime not newer than the manifest.
   * Newline/CR names are unsupported. A command-line symlink root is followed; nested symlinks are not.
   * Cache replacement precedes manifest replacement, so a failed manifest replacement can leave it temporarily stale until the next run. New manifest mode is `0644`, new cache mode `0600`; existing modes are preserved.
+* **`vgroup`** - Conservative duplicate-CANDIDATE review for videos strictly longer than 20 seconds, combining a duration window with cached-thumbnail visual similarity.
+  * Defaults: `--root /home/kevin/zz_mix/cg/videos`, `--output /home/kevin/zz_mix/cg/video-groups`, `--state /home/kevin/.local/state/vgroup`, and `--thumb-cache $HOME/.cache/thumbnails`.
+  * `--duration-window 15` seconds (allowed `10..20`); `--min-duration 20` is a strict `>` threshold for generating missing thumbnails, while eligibility always requires duration `>20`; `--max-group-size 80` (minimum `2`).
+  * `--no-generate-missing` disables thumbnail generation; `--refresh-durations` and `--refresh-features` force cache refreshes; `--dry-run` inventories only and performs no output/state writes.
+  * Duration and feature caches are incremental and reused only while source/thumbnail metadata and algorithm versions match.
+  * Uses freedesktop Thunar/KDE thumbnails only; Yazi is not used or modified. Missing thumbnails are generated only beneath the state directory.
+  * Publishes `runs/<timestamp>` directories containing TSV/HTML reports and copied thumbnail groups, plus `latest.txt`; no video symlinks are created.
+  * Source videos are read-only and are never moved, deleted, or modified; there is no automatic deletion. Candidate groups are not proof of duplication. Phase 1 uses single-thumbnail evidence only, with no multi-frame confirmation.
 * **`compare-image-hashes` / `compare-video-hashes`** - Compare hash collections.
 * **`find-duplicate-hashes`** - Identify duplicate hashes.
 * **`find_name_duplicates`** - Group files by prefix name patterns.

@@ -103,9 +103,8 @@ local function viewer_command(title, source)
         return table.concat({
             "mpv",
             "--title=" .. shell_quote(title),
---
---
-            "--af=lavfi=[afftdn],rubberband=pitch-scale=1.50",
+            "--pitch=1.15",
+            "--af=lavfi=[afftdn]",
             "--loop-file=inf",
             "--video-zoom=0.25",
             "--script=" .. shell_quote(script),
@@ -184,4 +183,3 @@ if exit_type == "exit" and exit_code then
 end
 
 os.exit(1)
-

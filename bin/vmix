@@ -4,6 +4,7 @@ TITLE="vmix"
 
 DIRECTORY="/run/media/kevin/Storage/files/music/private/cutegeekie/mega"
 PLAYLIST="$(mktemp /tmp/media-shuffle.XXXXXX.m3u)"
+trap '/usr/bin/rm -f "$PLAYLIST"' EXIT INT TERM
 
 TRANSPOSE=2
 FILECOUNT=150
@@ -68,8 +69,10 @@ mpv \
     --title="$TITLE" \
     "$LOOP_OPTION" \
     --playlist="$PLAYLIST" \
-    --af=lavfi=[afftdn],rubberband=pitch-scale=1.50 \
+    --pitch=1.15 \
+    --af=lavfi=[afftdn] \
     --video-zoom=0.25 \
     --script="$HOME/.config/mpv/manual_scripts/rotate_auto.lua" \
-    --script-opts="rotate_auto-transpose=$TRANSPOSE" \
+    --script="$HOME/.config/mpv/manual_scripts/wpv_short.lua" \
+    --script-opts="rotate_auto-transpose=$TRANSPOSE,wpv_short-threshold=20,wpv_short-repeats=4,wpv_short-speed_step=0.25,wpv_short-min_speed=0.25" \
     &>/dev/null
