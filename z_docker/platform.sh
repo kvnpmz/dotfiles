@@ -9,6 +9,6 @@ exec docker run -it \
     -e XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
     --mount type=bind,source="$XDG_RUNTIME_DIR",target="$XDG_RUNTIME_DIR" \
     --mount type=bind,source="/home/kevin/realkevbase-platform",target=/workspace \
-    --mount type=bind,source="/home/kevin/z_ob/etsy/TemplatePrintable",target=/workspace/zz_tp \ 
+    --mount type=bind,source="/home/kevin/z_ob/etsy/TemplatePrintable",target=/workspace/zz_tp \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
     void-dev:latest /bin/sh

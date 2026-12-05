@@ -8,6 +8,6 @@ exec docker run -it \
     --dns 8.8.8.8 --dns 1.1.1.1 \
     -e XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
     --mount type=bind,source="$XDG_RUNTIME_DIR",target="$XDG_RUNTIME_DIR" \
-    --mount type=bind,source="$HOME/src/dez",target=/workspace \ 
+    --mount type=bind,source="$HOME/src/dez",target=/workspace \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
     void-dev:latest /bin/sh
