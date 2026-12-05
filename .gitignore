@@ -28,7 +28,9 @@
 /z_computer/etc/xdg/
 /z_computer/etc/profile.d/
 /z_computer/etc/security/
+/z_docker/backup/
 !/.*
 !/bin/
 !/z_computer/
 !/z_chatgpt/
+!/z_docker/
