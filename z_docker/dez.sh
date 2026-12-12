@@ -10,4 +10,8 @@ exec docker run -it \
     --mount type=bind,source="$XDG_RUNTIME_DIR",target="$XDG_RUNTIME_DIR" \
     --mount type=bind,source="$HOME/src/dez",target=/workspace \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/dez/goose-config",target=/root/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/dez/goose",target=/root/.local/share/goose \
+    --mount type=bind,source="$HOME/z_docker/state/dez/opencode",target=/root/.local/share/opencode \
+    --mount type=bind,source="$HOME/z_docker/state/dez/claude",target=/root/.claude \
     void-dev:latest /bin/sh

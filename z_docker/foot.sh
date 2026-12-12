@@ -11,4 +11,8 @@ exec docker run -it \
     --mount type=bind,source="$HOME/src/zigfoot",target=/workspace \
     --mount type=bind,source="$HOME/Applications",target=/home/kevin/Applications \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/foot/goose-config",target=/root/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/foot/goose",target=/root/.local/share/goose \
+    --mount type=bind,source="$HOME/z_docker/state/foot/opencode",target=/root/.local/share/opencode \
+    --mount type=bind,source="$HOME/z_docker/state/foot/claude",target=/root/.claude \
     void-dev:latest /bin/sh

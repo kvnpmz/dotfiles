@@ -11,4 +11,8 @@ exec docker run -it \
     --mount type=bind,source="$HOME/src/reel",target=/workspace \
     --mount type=bind,source="$HOME/Applications",target=/home/kevin/Applications \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/reel/goose-config",target=/root/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/reel/goose",target=/root/.local/share/goose \
+    --mount type=bind,source="$HOME/z_docker/state/reel/opencode",target=/root/.local/share/opencode \
+    --mount type=bind,source="$HOME/z_docker/state/reel/claude",target=/root/.claude \
     void-dev:latest /bin/sh

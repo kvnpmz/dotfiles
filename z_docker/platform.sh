@@ -11,4 +11,8 @@ exec docker run -it \
     --mount type=bind,source="/home/kevin/realkevbase-platform",target=/workspace \
     --mount type=bind,source="/home/kevin/z_ob/etsy/TemplatePrintable",target=/workspace/zz_tp \
     --mount type=bind,source="$HOME/.config/goose",target=/home/kevin/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/platform/goose-config",target=/root/.config/goose \
+    --mount type=bind,source="$HOME/z_docker/state/platform/goose",target=/root/.local/share/goose \
+    --mount type=bind,source="$HOME/z_docker/state/platform/opencode",target=/root/.local/share/opencode \
+    --mount type=bind,source="$HOME/z_docker/state/platform/claude",target=/root/.claude \
     void-dev:latest /bin/sh

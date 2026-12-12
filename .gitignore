@@ -29,6 +29,7 @@
 /z_computer/etc/profile.d/
 /z_computer/etc/security/
 /z_docker/backup/
+/z_docker/state/
 !/.*
 !/bin/
 !/z_computer/
