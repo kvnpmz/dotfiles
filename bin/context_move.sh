@@ -11,7 +11,7 @@ current_context=$(argenctl context list --json | jq -r '.[0].name')
 
 # Ensure the target context exists, create it if missing
 if ! argenctl context list --json | jq -e --arg name "$target_context" '.[] | select(.name == $name)' > /dev/null; then
-    argenctl context new "$target_context"
+	argenctl context new "$target_context"
 fi
 
 # Move window: switch to target, attach it, switch back, and detach from old
@@ -19,3 +19,4 @@ argenctl context switch "$target_context"
 argenctl window attach "$window_id"
 argenctl context switch "$current_context"
 argenctl window detach "$window_id"
+argenctl context switch "$target_context"

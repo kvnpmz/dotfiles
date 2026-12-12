@@ -1,0 +1,20 @@
+kindle-off() {
+    local uri err
+
+    uri=$(gio mount -li 2>/dev/null | grep -oP 'activation_root=\Kmtp://Amazon_Kindle[^[:space:]]+' | head -n 1)
+
+    if [[ -z "$uri" ]]; then
+        echo "Kindle not detected — cleaning up the local symlink only."
+    elif ! err=$(gio mount -u "$uri" 2>&1); then
+        echo "gio mount -u said: $err"
+    else
+        echo "Unmounted: $uri"
+    fi
+
+    if [[ "$PWD" == "$HOME/kindle"* ]]; then
+        cd "$HOME"
+    fi
+    if [[ -L "$HOME/kindle" ]]; then
+        rm -f "$HOME/kindle" && echo "Removed ~/kindle symlink."
+    fi
+}

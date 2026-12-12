@@ -1,0 +1,38 @@
+kindle() {
+    # Mount the Kindle (MTP) and cd into its documents folder
+    local uri host target err
+
+    # Only match the Kindle — a bare 'mtp://' grep can grab the phone
+    uri=$(gio mount -li 2>/dev/null | grep -oP 'activation_root=\Kmtp://Amazon_Kindle[^[:space:]]+' | head -n 1)
+
+    if [[ -z "$uri" ]]; then
+        echo "Kindle not found. Unlocked? Cable still in? (check: lsusb -d 1949:)"
+        return 1
+    fi
+
+    # Don't hide the reason: show what gio actually said
+    if ! err=$(gio mount "$uri" 2>&1); then
+        echo "gio mount said: $err"
+    fi
+
+    host=$(printf '%s' "$uri" | sed 's|^mtp://||;s|/*$||')
+    target="/run/user/$(id -u)/gvfs/mtp:host=$host"
+
+    # fallback if gvfs picked a slightly different path
+    [[ -d "$target" ]] || target=$(compgen -G "/run/user/$(id -u)/gvfs/mtp:host=Amazon_Kindle*" | head -n 1)
+
+    if [[ -z "$target" || ! -d "$target" ]]; then
+        echo "Mount failed: no gvfs mountpoint appeared for $uri"
+        return 1
+    fi
+
+    # don't let ln drop a link *inside* an existing real directory
+    if [[ -e "$HOME/kindle" && ! -L "$HOME/kindle" ]]; then
+        echo "$HOME/kindle exists and is not a symlink — leaving it alone."
+    else
+        ln -sfn "$target" "$HOME/kindle"
+    fi
+
+    cd "$HOME/kindle/Internal Storage/documents" 2>/dev/null || cd "$HOME/kindle" || return 1
+    echo "Kindle at $target"
+}

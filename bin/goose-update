@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# goose-update — newest goose desktop Linux release, themed and installed.
+# Uses your system-installed Ubuntu Sans Nerd Font (fontconfig), so the script
+# stays tiny. Theme: 22px root, GooseUI/GooseMono, #231F1D / #FF9100,
+# compact sidebar nav rows.
+#
+#   goose-update                 newest release that ships a Linux .deb
+#   goose-update 1.63.0          pin a version
+#   goose-update --from-deb X    local .deb (no network)
+#   goose-update --theme-only    re-theme the current install
+#
+# Env: GOOSE_APP_DIR (default ~/.local/opt/goose/Goose-linux-x64), GOOSE_KEEP (1)
+set -euo pipefail
+
+SELF="$(readlink -f "$0")"
+DEST="${GOOSE_APP_DIR:-$HOME/.local/opt/goose/Goose-linux-x64}"
+KEEP="${GOOSE_KEEP:-1}"
+REPO="aaif-goose/goose"
+
+WANT=latest; DEB=""; THEME_ONLY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from-deb) DEB="$2"; shift 2 ;;
+    --theme-only) THEME_ONLY=1; shift ;;
+    --app-dir) DEST="$2"; shift 2 ;;
+    -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$SELF"; exit 0 ;;
+    *) WANT="$1"; shift ;;
+  esac
+done
+
+case "$(uname -m)" in
+  x86_64)  ARCH=amd64 ;;
+  aarch64) ARCH=arm64 ;;
+  *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
+esac
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# ---- theme css ---------------------------------------------------------------
+# Fonts resolve from the system fontconfig install (no bytes shipped). The exact
+# file paths are discovered at run time and emitted as url(file://...) with a
+# local() name fallback, so the face loads whether or not Chromium's local()
+# lookup matches a PostScript name.
+cat > "$WORK/fonts.css" <<'CSS'
+CSS
+
+cat > "$WORK/theme.css" <<'CSS'
+html,:host{font-size:22px}
+html,body{font-family:GooseUI,sans-serif!important}
+code,pre,kbd,samp,.font-mono{font-family:GooseMono,monospace!important}
+button.no-drag.rounded-full{font-size:13px;line-height:1.2;gap:8px;padding:7px 13px}
+button.no-drag.rounded-full>svg{width:15px;height:15px;flex-shrink:0}
+CSS
+
+cat > "$WORK/colors.css" <<'CSS'
+html, :root {
+  --color-background-primary: #231F1D !important;
+  --color-text-primary: #FF9100 !important;
+}
+CSS
+
+python3 - "$WORK" <<'PYGEN'
+import os, subprocess, sys, glob
+
+work = sys.argv[1]
+entries = [
+    ('GooseUI',   400, 'UbuntuSansNF-Regular',        'UbuntuSansNerdFont-Regular'),
+    ('GooseUI',   500, 'UbuntuSansNF-Medium',         'UbuntuSansNerdFont-Medium'),
+    ('GooseUI',   600, 'UbuntuSansNF-SemiBold',       'UbuntuSansNerdFont-SemiBold'),
+    ('GooseUI',   700, 'UbuntuSansNF-Bold',           'UbuntuSansNerdFont-Bold'),
+    ('GooseMono', 400, 'UbuntuSansMonoNF-Regular',    'UbuntuSansMonoNerdFont-Regular'),
+    ('GooseMono', 500, 'UbuntuSansMonoNF-Medium',     'UbuntuSansMonoNerdFont-Medium'),
+    ('GooseMono', 700, 'UbuntuSansMonoNF-Bold',       'UbuntuSansMonoNerdFont-Bold'),
+]
+
+found = {}
+for path in glob.glob('/usr/share/fonts/**/*.ttf', recursive=True) + \
+            glob.glob(os.path.expanduser('~/.local/share/fonts/**/*.ttf'), recursive=True) + \
+            glob.glob(os.path.expanduser('~/.fonts/**/*.ttf'), recursive=True):
+    base = os.path.basename(path)
+    for _, _, _, stem in entries:
+        if base == stem + '.ttf':
+            found[stem] = path
+
+lines = []
+for family, weight, ps, stem in entries:
+    src = [f'local("{ps}")']
+    if stem in found:
+        src.append(f'url("file://{found[stem]}") format("truetype")')
+    lines.append(f'@font-face{{font-family:{family};font-weight:{weight};src:{",".join(src)}}}')
+
+open(os.path.join(work, 'fonts.css'), 'w').write('\n'.join(lines) + '\n')
+print(f'fonts: {len(found)}/{len(entries)} resolved from disk')
+PYGEN
+
+if command -v fc-list >/dev/null 2>&1; then
+  fc-list 2>/dev/null > "$WORK/fc.txt" || true
+  if ! grep -qi "UbuntuSans" "$WORK/fc.txt"; then
+    echo "warning: no UbuntuSans* font in fontconfig — text will fall back to sans-serif." >&2
+    echo "         install UbuntuSans Nerd Font for the intended look." >&2
+  fi
+fi
+
+python3 - "$WORK" "$DEST" "$KEEP" "$REPO" "$WANT" "$ARCH" "$DEB" "$THEME_ONLY" <<'PY'
+import json, os, re, shutil, struct, subprocess, sys, tempfile, urllib.request
+
+work, dest, keep, repo, want, arch, deb, theme_only = sys.argv[1:9]
+keep = int(keep); theme_only = int(theme_only)
+read = lambda n: open(os.path.join(work, n), 'rb').read()
+fonts, theme, colors = read('fonts.css'), read('theme.css'), read('colors.css')
+CSS_MARK = b'goose theme kit'
+JS_MARK = b'UbuntuSans Nerd Font'
+
+
+def patch_asar(path):
+    data = open(path, 'rb').read()
+    _, hs, _, jl = struct.unpack('<IIII', data[:16])
+    header = json.loads(data[16:16 + jl])
+    base = 8 + hs
+
+    def leaves(node, prefix=''):
+        for name, entry in node.get('files', {}).items():
+            p = f'{prefix}/{name}'
+            if 'files' in entry:
+                yield from leaves(entry, p)
+            else:
+                yield p, entry
+
+    def blob_of(e):
+        o = base + int(e['offset'])
+        return data[o:o + int(e['size'])]
+
+    edits = {}
+    target = next(((p, e) for p, e in leaves(header)
+                   if p.endswith('.css') and not e.get('unpacked')
+                   and b'html,:host{' in blob_of(e) and b'--text-sm' in blob_of(e)), None)
+    if not target:
+        sys.exit('renderer stylesheet not found in asar')
+    p, e = target
+    blob = blob_of(e)
+    if CSS_MARK in blob:
+        print(f'css: {p} already themed')
+    else:
+        body = re.sub(rb'@font-face\s*\{\s*font-family:\s*["\']?Cash Sans["\']?;[^{}]*\}', b'', blob)
+        edits[p] = (body + b'\n/* --- goose theme kit --- */\n'
+                    + fonts + b'\n' + theme + b'\n' + colors
+                    + b'\n/* --- end goose theme kit --- */\n')
+        print(f'css: {p} themed (+{len(edits[p]) - len(blob)} bytes)')
+
+    for p, e in leaves(header):
+        if not p.endswith('.js') or e.get('unpacked') or int(e['size']) > 4_000_000:
+            continue
+        blob = blob_of(e)
+        if b'"--font-sans":' not in blob:
+            continue
+        if JS_MARK in blob:
+            break
+        text = blob.decode('utf-8', 'surrogateescape')
+        text, n1 = re.subn(r'"--font-sans":`[^`]*`',
+                           '"--font-sans":`\'UbuntuSans Nerd Font\', sans-serif`', text)
+        text, n2 = re.subn(r'"--font-mono":`[^`]*`',
+                           '"--font-mono":`\'UbuntuSansMono Nerd Font\', monospace`', text)
+        edits[p] = text.encode('utf-8', 'surrogateescape')
+        print(f'js:  {p} tokens rewritten (sans={n1} mono={n2})')
+        break
+
+    if not edits:
+        return False
+
+    out, off = bytearray(), 0
+    for p, e in leaves(header):
+        if e.get('unpacked') or 'offset' not in e:
+            continue
+        chunk = edits.get(p, blob_of(e))
+        pad = (-off) % 4
+        out += b'\x00' * pad
+        off += pad
+        e['offset'] = str(off)
+        e['size'] = len(chunk)
+        if p in edits:
+            e.pop('integrity', None)
+        out += chunk
+        off += len(chunk)
+
+    hdr = json.dumps(header, separators=(',', ':')).encode()
+    payload = struct.pack('<I', len(hdr)) + hdr
+    payload += b'\x00' * ((-len(payload)) % 4)
+    hb = struct.pack('<I', len(payload)) + payload
+
+    if not os.path.exists(path + '.themebak'):
+        shutil.copy2(path, path + '.themebak')
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.app.asar.')
+    with os.fdopen(fd, 'wb') as f:
+        f.write(struct.pack('<II', 4, len(hb)))
+        f.write(hb)
+        f.write(out)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+    return True
+
+
+def installed_version(root):
+    exe = os.path.join(root, 'resources', 'bin', 'goose')
+    if not os.path.exists(exe):
+        return ''
+    try:
+        out = subprocess.run([exe, '--version'], capture_output=True, text=True).stdout
+    except OSError:
+        return ''
+    m = re.search(r'(\d+\.\d+\.\d+)', out)
+    return m.group(1) if m else ''
+
+
+if theme_only:
+    asar = os.path.join(dest, 'resources', 'app.asar')
+    if not os.path.exists(asar):
+        sys.exit(f'no app.asar under {dest}')
+    print(f'theming {asar}')
+    patch_asar(asar)
+    print('done. restart goose.')
+    sys.exit(0)
+
+
+def api(url):
+    req = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json',
+                                               'User-Agent': 'goose-update'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+tag = url = None
+if deb:
+    print(f'using local deb: {deb}')
+else:
+    releases = (api(f'https://api.github.com/repos/{repo}/releases?per_page=15')
+                if want == 'latest'
+                else [api(f'https://api.github.com/repos/{repo}/releases/tags/v{want.lstrip("v")}')])
+    for rel in releases:
+        if rel.get('draft') or rel.get('prerelease'):
+            continue
+        name = f'goose_{rel["tag_name"].lstrip("v")}_{arch}.deb'
+        for a in rel.get('assets', []):
+            if a['name'] == name:
+                tag, url = rel['tag_name'].lstrip('v'), a['browser_download_url']
+                break
+        if url:
+            break
+    if not url:
+        newest = releases[0]['tag_name'] if releases else 'none'
+        sys.exit(f'no goose_*_{arch}.deb published yet (newest tag: {newest})')
+    print(f'latest with a desktop build: v{tag}')
+
+def _ver(s):
+    return tuple(int(x) for x in (re.findall(r'\d+', s or '') + ['0', '0', '0'])[:3])
+
+current = installed_version(dest)
+if tag and current == tag:
+    print(f'already installed ({current}) — nothing to do')
+    sys.exit(0)
+if tag and current and _ver(current) > _ver(tag) and not os.environ.get('GOOSE_ALLOW_DOWNGRADE'):
+    print(f'installed {current} is newer than the newest desktop build (v{tag}) — nothing to do')
+    print('a source build or a tag whose assets have not uploaded yet; set GOOSE_ALLOW_DOWNGRADE=1 to force')
+    sys.exit(0)
+print(f'installed: {current or "none"}  ->  {tag or "(from local deb)"}')
+
+if not deb:
+    deb = os.path.join(work, 'goose.deb')
+    print(f'downloading {url}')
+    req = urllib.request.Request(url, headers={'User-Agent': 'goose-update'})
+    with urllib.request.urlopen(req, timeout=120) as r, open(deb, 'wb') as f:
+        total = int(r.headers.get('Content-Length') or 0)
+        got = 0
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            f.write(chunk)
+            got += len(chunk)
+            if total:
+                print(f'\r  {got / 1e6:7.1f} / {total / 1e6:.1f} MB', end='', file=sys.stderr)
+    print(file=sys.stderr)
+
+unpack = os.path.join(work, 'x')
+os.makedirs(unpack, exist_ok=True)
+subprocess.run(['ar', 'x', os.path.abspath(deb)], cwd=unpack, check=True)
+data_tar = [f for f in os.listdir(unpack) if f.startswith('data.tar')][0]
+subprocess.run(['tar', '-xf', data_tar], cwd=unpack, check=True)
+
+app = None
+for root, dirs, files in os.walk(unpack):
+    if 'Goose' in files and os.path.isdir(os.path.join(root, 'resources')):
+        app = root
+        break
+if not app:
+    sys.exit('unexpected deb layout')
+
+asar = os.path.join(app, 'resources', 'app.asar')
+print(f'app: {os.path.relpath(app, unpack)}')
+patch_asar(asar)
+
+new = installed_version(app)
+if tag and new != tag:
+    sys.exit(f'backend version mismatch: got {new}, want {tag}')
+if b'goose theme kit' not in open(asar, 'rb').read():
+    sys.exit('theme verification failed')
+
+os.makedirs(os.path.dirname(dest), exist_ok=True)
+if os.path.isdir(dest):
+    old = f'{dest}.old-{current or "unknown"}'
+    shutil.rmtree(old, ignore_errors=True)
+    shutil.move(dest, old)
+    print(f'previous kept at {old}')
+    olds = sorted((d for d in os.listdir(os.path.dirname(dest))
+                   if d.startswith(os.path.basename(dest) + '.old-')),
+                  key=lambda d: os.path.getmtime(os.path.join(os.path.dirname(dest), d)))
+    for extra in olds[:-keep]:
+        shutil.rmtree(os.path.join(os.path.dirname(dest), extra), ignore_errors=True)
+
+shutil.copytree(app, dest, symlinks=True)
+print(f'\ninstalled {new} -> {dest}')
+print('restart goose to pick it up.')
+PY

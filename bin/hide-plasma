@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# hide-plasma — drop KDE Plasma from the ly session list.
+# plasma-workspace ships this file, so upgrades put it back; just re-run this.
+set -euo pipefail
+
+SESSION=/usr/share/wayland-sessions/plasma.desktop
+
+if [ ! -e "$SESSION" ]; then
+    echo "already hidden: $SESSION"
+    exit 0
+fi
+
+sudo mv -f "$SESSION" "$SESSION.disabled"
+echo "hidden: $SESSION -> $SESSION.disabled"

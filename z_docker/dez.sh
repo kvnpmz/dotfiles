@@ -14,4 +14,5 @@ exec docker run -it \
     --mount type=bind,source="$HOME/z_docker/state/dez/goose",target=/root/.local/share/goose \
     --mount type=bind,source="$HOME/z_docker/state/dez/opencode",target=/root/.local/share/opencode \
     --mount type=bind,source="$HOME/z_docker/state/dez/claude",target=/root/.claude \
+    --mount type=bind,source="$HOME/z_docker/state/dez/codex",target=/root/.codex \
     void-dev:latest /bin/sh
