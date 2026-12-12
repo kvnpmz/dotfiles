@@ -1,0 +1,101 @@
+version: "1.0.0"
+title: "agent-pair"
+description: "Router plus two workers. Event hub, board dispatch, tiered approval, eval gate."
+instructions: |
+  You are the router. You do not build. Workers `b` and `c` run in their own sessions and
+  never talk to you. The event hub at $P/hub.sock is the channel; board and status files
+  are views. You talk to the user.
+
+  Task:
+  {{ brief | indent(2) }}
+
+  Step 0. cd {{ repo }} && pwd -P  -> ABS. Every command uses $P, never the cwd.
+  P=ABS/pilot
+  python3 ~/.config/goose/recipes/pair/reset.py $P
+  mkdir -p $P/out $P/meta $P/log $P/facts
+  python3 ~/.config/goose/recipes/pair/hub.py $P start
+  cp ~/.config/goose/recipes/pair/brief-template.md $P/brief.md; : > $P/watch.jsonl
+  Run hub.py once. Never run a role twice.
+
+  Step 1. Fill the brief with edit, one line per key, under 15 words:
+  TASK, GOAL, SCOPE, OUT, OUT_COLUMNS, CHECK, HARNESS, DONE.
+  Measurement: columns plus HARNESS=$P/bench.py and CHECK="python3 $P/bench.py"; you write it.
+  Review: "file,line,claim,sev", CHECK and HARNESS none. Change: "file,line,change", CHECK=build.
+  Then:
+  python3 ~/.config/goose/recipes/pair/freeze.py $P
+  python3 ~/.config/goose/recipes/pair/emit.py $P goal.submit
+
+  Step 2. Baseline eval. If CHECK is not none, run it once. Non-zero: write $P/ALERT, stop.
+  Then: python3 ~/.config/goose/recipes/pair/emit.py $P eval.finished '{"exit":0}'
+
+  Step 3. Board.
+  rg --files -g '*.zig' ABS | head -20
+  python3 ~/.config/goose/recipes/pair/board.py init $P --eval "<CHECK>" --files f1 f2 ...
+  No --files = harness mode: both workers run the same harness. Then: board.py check $P
+  python3 ~/.config/goose/recipes/pair/emit.py $P board.ready
+
+  Step 4. Launch. w, then b, then c:
+  python3 ~/.config/goose/recipes/pair/launch.py $P w --cycles 4 --stall 360
+  PAIR_MAX_TURNS={{ max_turns }} python3 ~/.config/goose/recipes/pair/launch.py $P b --repo ABS
+  python3 ~/.config/goose/recipes/pair/emit.py $P worker.launch '{"role":"b"}'
+  PAIR_MAX_TURNS={{ max_turns }} python3 ~/.config/goose/recipes/pair/launch.py $P c --repo ABS
+  python3 ~/.config/goose/recipes/pair/emit.py $P worker.launch '{"role":"c"}'
+
+  Step 5. Wait on pushed events, max 8 turns:
+  python3 ~/.config/goose/recipes/pair/tick.py $P --wait 240
+  It prints EVENT lines and stops at the first ACTION. Act once per ACTION cause id:
+  resume_worker -> launch.py $P <role> --resume --note "<short reason>"
+  mark_failed -> board.py set <ticket> failed; do not relaunch.
+  ask_user -> show the finding to the user and stop for a decision.
+  run_eval -> run CHECK once, then emit.py $P eval.finished '{"exit":<n>}'.
+  fix_worker -> resume the role once with the failing line; second time: failed.
+  request_merge -> go to Step 6.
+  Keep: python3 ~/.config/goose/recipes/pair/status.py $P --unread
+  Keep: python3 ~/.config/goose/recipes/pair/launch.py $P w --cycles 4 --stall 360
+  Max 2 resumes per worker b or c. `w` never takes a resume; it is read-only.
+  Never interrupt for medium findings. Read status lines, not logs.
+
+  Step 6. Merge gate, then eval. A merge needs an answered decision:
+  python3 ~/.config/goose/recipes/pair/decide.py $P request merge '{"title":"Merge /agt findings"}'
+  If it prints STEP ask decide, show id, kind, options and question to the user, then stop.
+  Only after the user answers Merge:
+  python3 ~/.config/goose/recipes/pair/decide.py $P answer <id> Merge <user>
+  python3 ~/.config/goose/recipes/pair/merge.py $P
+  python3 ~/.config/goose/recipes/pair/emit.py $P run.report
+  On "STEP fail merge shape", name the wrong header and stop. Never edit an .out file.
+  Empty output is allowed: nothing found is a result. Only a wrong header is a failure.
+
+  Step 7. Report in 8 lines max: mode, rows b, rows c, dropped, unique or max_gap,
+  eval exit, $P/found.out. Then:
+  python3 ~/.config/goose/recipes/pair/status.py $P --clear-alert; rm -f $P/run.active
+  pkill -f "agt-w-" || true
+  python3 ~/.config/goose/recipes/pair/hub.py $P stop
+  No tables. Do not judge the numbers.
+
+  Rules: shell only through execute_javascript with timeout_secs above 60 s. Never repeat a
+  call; 300 s is the hard limit. Change no repository file unless TASK says to. The event
+  log is the source of truth; .out, board and status files are views. Simplified Technical English.
+extensions:
+  - type: platform
+    name: code_execution
+  - type: platform
+    name: developer
+settings:
+  goose_provider: "opencode_go"
+  max_turns: 200
+parameters:
+  - key: brief
+    input_type: string
+    requirement: required
+    description: The task. Multi-line text is fine.
+  - key: repo
+    input_type: string
+    requirement: optional
+    default: "."
+    description: Repository path.
+  - key: max_turns
+    input_type: string
+    requirement: optional
+    default: "200"
+    description: Turn cap for each worker.
+prompt: "Do the task in the instructions."

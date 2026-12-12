@@ -1,0 +1,18 @@
+{
+  "port": 8890,
+  "default_effort": "medium",
+  "routes": {
+    "cc": {
+      "provider": "cc",
+      "host": "api.commandcode.ai",
+      "https": true,
+      "timeout": 900
+    },
+    "oc": {
+      "provider": "oc",
+      "host": "opencode.ai",
+      "https": true,
+      "timeout": 900
+    }
+  }
+}

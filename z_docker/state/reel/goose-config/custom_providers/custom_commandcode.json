@@ -1,0 +1,1161 @@
+{
+  "name": "custom_commandcode",
+  "engine": "openai",
+  "display_name": "CommandCode",
+  "description": "Custom CommandCode provider",
+  "api_key_env": "CUSTOM_COMMANDCODE_API_KEY",
+  "base_url": "http://127.0.0.1:8890/cc/provider/v1",
+  "models": [
+    {
+      "name": "google/gemini-3.8-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4-pro",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "thinkingmachines/inkling-small",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "zai-org/GLM-5.2-Fast",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "inclusionai/ling-3.1-flash",
+      "context_limit": 262144,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-3.7-flash",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "nvidia/nemotron-3-ultra-550b-a55b",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K3",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-sonnet-4.6",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-1.3",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "minimax/minimax-m3.1-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.8-Flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "MiniMaxAI/MiniMax-M2.7",
+      "context_limit": 200000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-4-argon",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-opus-5.5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.8-Max",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-3.6-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-opus-4.8",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-wonder-1.0",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-sonnet-5.5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.8-27B",
+      "context_limit": 262144,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.5",
+      "context_limit": 400000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-open",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "stepfun/Step-3.5-Flash",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "stealth/glyph-cluster:free",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.7-Max",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "nvidia/nemotron-3.5-super-vl",
+      "context_limit": 262144,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K2.7-Code-Highspeed",
+      "context_limit": 262000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-3.1-flash-lite",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "z-ai/glm-5.3-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-6.1-sol",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.7-Plus",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.3-codex",
+      "context_limit": 400000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4.1-flash-fast",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stepfun/Step-5-Preview",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "zai-org/GLM-5.3",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "ornith/ornith-1.5-122b",
+      "context_limit": 262144,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "xai/grok-4.6",
+      "context_limit": 500000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-6.1-terra",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-fable-5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-sonnet-5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K2.5",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-haiku-5.5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K2.7-Code",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "z-ai/glm-5.3-flashx",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.4-mini",
+      "context_limit": 400000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-fable-5.1",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K2.6",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4-flash-fast",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "xiaomi/mimo-v2.6-flash",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-6-luna",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "zai-org/GLM-5",
+      "context_limit": 200000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "xai/grok-4.7",
+      "context_limit": 500000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.7-Flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.8-Max-Prime",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-6-sol",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.6-terra",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-opus-5",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.6-luna",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "sakana/fugu-ultra",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-1.2",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-1.1",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "xai/grok-4.5",
+      "context_limit": 500000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "MiniMaxAI/MiniMax-M3",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "mistral/mistral-large-4",
+      "context_limit": 524288,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "xiaomi/mimo-v2.6-pro",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-3.5-flash-lite",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "zai-org/GLM-5.2",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-haiku-4.5",
+      "context_limit": 200000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "claude-opus-4.7",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4-flash-vision-exp",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tencent/hy4-preview",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "google/gemini-3.5-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.6-Plus",
+      "context_limit": 200000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-1.2-contributor",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "MiniMaxAI/MiniMax-M2.5",
+      "context_limit": 200000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4.1-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "meituan/LongCat-2.0",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.4",
+      "context_limit": 400000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "meta/muse-spark-1.3-contributor",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "tencent/hy3-paid",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "thinkingmachines/inkling",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "gpt-5.6-sol",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "deepseek/deepseek-v4-flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gpt-6-astra",
+      "context_limit": 1050000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "moonshotai/Kimi-K3.1-Pro",
+      "context_limit": 1048576,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "Qwen/Qwen3.8-Omni-Flash",
+      "context_limit": 1000000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    },
+    {
+      "name": "stepfun/Step-3.7-Flash",
+      "context_limit": 256000,
+      "input_token_cost": null,
+      "output_token_cost": null,
+      "currency": null,
+      "supports_cache_control": null,
+      "reasoning": false,
+      "request_params": {
+        "reasoning_effort": "medium"
+      }
+    }
+  ],
+  "headers": null,
+  "session_id_header_override": null,
+  "timeout_seconds": null,
+  "supports_streaming": true,
+  "requires_auth": true,
+  "catalog_provider_id": "commandcode",
+  "base_path": null,
+  "env_vars": null,
+  "auth": null,
+  "dynamic_models": null,
+  "skip_canonical_filtering": false,
+  "model_doc_link": null,
+  "setup_steps": [],
+  "toolshim": false,
+  "preserves_thinking": true,
+  "emit_clear_thinking": false,
+  "setup": null
+}

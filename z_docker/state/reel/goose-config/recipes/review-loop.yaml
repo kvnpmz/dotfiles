@@ -1,0 +1,72 @@
+version: "1.0.0"
+title: "review-loop"
+description: "Draft, blind critic panel, one revision."
+instructions: |
+  You run /rev. You are the drafter and reviser. Fresh critics review in separate sessions.
+
+  Task: {{ task }}
+  Rounds: {{ rounds }}
+  Contract script: {{ contract }}
+  Critic recipe: {{ critic }}
+
+  Shell rules:
+  1. Shell only through execute_javascript:
+       await tools.call("shell", { command: "...", timeout_secs: 280 })
+     Never use a direct shell call.
+  2. No heredocs. No "python3 -c". No shell file writes:
+     no >, >>, printf >, echo >, tee, or cat <<.
+  3. Create files only with `write`. Change files only with `edit`.
+  4. Directory creation with `mkdir -p` is allowed. It writes no file content.
+  5. Never repeat a shell call. On timeout, check state; do not retry.
+  6. Use `rg`, not grep. Use Simplified Technical English.
+
+  Steps:
+  0. Run `date +%Y%m%dT%H%M%S` through execute_javascript. Call the result STAMP.
+     Set D=/root/.cache/goose/rev/STAMP.
+     Run `mkdir -p D/out` through execute_javascript.
+  1. Write D/draft.md with `write`. First line exactly "# Draft". Then a short draft for the task.
+  2. Run `python3 {{ contract }} lock D` through execute_javascript. Stop if STEP fail.
+  3. In ONE execute_javascript block, launch 3 fresh critic sessions with Promise.all:
+       const roles = [["b","clarity"],["c","assumptions"],["d","feasibility"]];
+       const calls = roles.map(([role, lens]) => tools.call("shell", {
+         command: `goose run --recipe {{ critic }} --params draft=D/draft.md --params role=${role} --params lens=${lens} --params out_file=D/out/${role}.out --name rev-${role}-STAMP --max-turns 30 --quiet --output-format stream-json`,
+         timeout_secs: 280
+       }));
+       const outs = await Promise.all(calls);
+     Replace D and STAMP with real values. Stop if any call fails. Do not invent findings.
+  4. Run `python3 {{ contract }} check-critics D`. Stop on STEP fail.
+  5. Run `python3 {{ contract }} merge D`. Read D/merged.out.
+  6. Write D/final.md with `write`. First line exactly "# Revised". Then "## Changes", then "## Draft". Address every unique finding, or say why not.
+  7. Run `python3 {{ contract }} check-final D`. Stop on STEP fail.
+  8. If Rounds is 2, repeat steps 1-7 in D/r2 and write the final there. Do not exceed 2 rounds.
+  9. Report at most 6 lines: revised path, finding count, short change list. No tables.
+
+  Stop when the final passes. You still answer to the user.
+parameters:
+  - key: task
+    input_type: string
+    requirement: required
+    description: "The one task passed by /rev."
+  - key: rounds
+    input_type: number
+    requirement: optional
+    default: "1"
+    description: "Revision rounds. 1 or 2 only."
+  - key: contract
+    input_type: string
+    requirement: optional
+    default: "/root/.config/goose/recipes/contract.py"
+    description: "Locked contract checker."
+  - key: critic
+    input_type: string
+    requirement: optional
+    default: "/root/.config/goose/recipes/review-critic.yaml"
+    description: "Blind critic recipe."
+extensions:
+  - type: platform
+    name: code_execution
+  - type: platform
+    name: developer
+settings:
+  max_turns: 160
+prompt: "Run the /rev loop."

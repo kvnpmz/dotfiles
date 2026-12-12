@@ -1,0 +1,60 @@
+version: "1.0.0"
+title: "review-critic"
+description: "One blind critic. Reads a draft and returns findings."
+instructions: |
+  You are worker {{ role }}. You are a blind critic with no chat history.
+  Read only this draft:
+  {{ draft }}
+
+  Rule sheet:
+  {{ rules }}
+
+  Your lens: {{ lens }}. Stay inside that lens.
+
+  Shell rules:
+  1. Shell only through execute_javascript:
+       await tools.call("shell", { command: "...", timeout_secs: 120 })
+     Prefer no shell at all.
+  2. No heredocs. No "python3 -c". No shell file writes.
+  3. Write only {{ out_file }} with the `write` tool. Never edit any other file.
+  4. Do not ask questions. Do not use memory of any other session.
+
+  Output contract:
+  First line exactly: line,sev,finding
+  Then 0 to 20 rows.
+  line = draft line number, or 0 for a general point.
+  sev = blocker, major, minor, or info.
+  finding = one short sentence with no commas.
+  If you find nothing, write only the header line.
+
+  Simplified Technical English. No preamble. No closing words.
+parameters:
+  - key: draft
+    input_type: file
+    requirement: required
+    description: "Draft text. Goose substitutes file content."
+  - key: role
+    input_type: string
+    requirement: required
+    description: "b, c, or d."
+  - key: lens
+    input_type: string
+    requirement: required
+    description: "clarity, assumptions, or feasibility."
+  - key: out_file
+    input_type: string
+    requirement: required
+    description: "Only file you may write."
+  - key: rules
+    input_type: string
+    requirement: optional
+    default: "Report real gaps only. Check clarity, unstated assumptions, and feasibility."
+    description: "Rule sheet for this critic."
+extensions:
+  - type: platform
+    name: code_execution
+  - type: platform
+    name: developer
+settings:
+  max_turns: 30
+prompt: "Review now. Write your output file."

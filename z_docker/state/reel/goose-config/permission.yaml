@@ -1,0 +1,27 @@
+user:
+  always_allow:
+  - load
+  - execute_javascript
+  - read_image
+  - get_function_details
+  - list_functions
+  - delegate
+  - extensionmanager__search_available_extensions
+  - extensionmanager__manage_extensions
+  - edit
+  - shell
+  - tree
+  - write
+  ask_before: []
+  never_allow: []
+smart_approve:
+  always_allow: []
+  ask_before:
+  - final_output
+  - extensionmanager__manage_extensions
+  - execute_javascript
+  - write
+  - edit
+  - shell
+  - read_image
+  never_allow: []
