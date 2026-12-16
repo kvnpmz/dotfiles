@@ -26,9 +26,15 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DIR = os.path.dirname(os.path.abspath(__file__))
+if DIR not in sys.path:
+    sys.path.insert(0, DIR)
+import stage as stage_mod  # noqa: E402
+
 CONFIG_PATH = os.path.join(DIR, "config.json")
 PROMPT_PATH = os.path.join(DIR, "prompt.md")
+REWRITE_PATH = os.path.join(DIR, "rewrite.md")
 GLOSSARY_PATH = os.path.join(DIR, "glossary.txt")
+STAGE_PATH = os.path.join(DIR, "stage.json")
 
 DEFAULTS = {
     "listen_port": 5093,
@@ -36,7 +42,12 @@ DEFAULTS = {
     "enabled": True,
     "default_language": None,
     "min_words": 3,
-    "continue_slack_seconds": 2.5,
+    "same_dictation_pause_seconds": 10,
+    "context_chars": 600,
+    "stage_heartbeat_seconds": 20,
+    "stage_idle_minutes": 10,
+    "rewrite_timeout_seconds": 60,
+    "rewrite_max_tokens": 4000,
     "log_path": "log.jsonl",
     "llm": {
         "base_url": "https://opencode.ai/zen/go/v1",
@@ -72,10 +83,25 @@ TRIGGER_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Goose sends a long dictation as several pieces. Handle one piece at a time so
-# the pieces come back in the order they were spoken.
+# A piece that is nothing but filler ("Um", "Like.", "uh, um") is dropped without asking the LLM.
+FILLER_ONLY_RE = re.compile(
+    r"^[\s,.!?…-]*(?:(?:u+m+|u+h+m*|e+r+m*|a+h+|h+m+|m+h*m+|like|so|well|you know|i mean)"
+    r"[\s,.!?…-]*)+$",
+    re.IGNORECASE,
+)
+
+# "um"/"uh" at the start or end of a piece. People say "um" right before they pause, which is
+# exactly where Goose cuts, and the LLM tends to keep a trailing one. Fillers in the middle
+# stay with the LLM, since "I say um a lot" uses the word on purpose.
+_EDGE = r"(?:u+m+|u+h+m*|e+r+m*|a+h+|h+m+)"
+LEADING_FILLER_RE = re.compile(r"^(?:\s*" + _EDGE + r"\b[\s,.!?…-]*)+", re.IGNORECASE)
+TRAILING_FILLER_RE = re.compile(r"(?:[\s,]*\b" + _EDGE + r")+[\s,.!?…-]*$", re.IGNORECASE)
+
+# Goose cuts a dictation into pieces at each pause and sends them one after another.
+# Handle one piece at a time so they come back in order, and remember the pieces
+# of the current dictation so each one is cleaned with what came just before it.
 LOCK = threading.Lock()
-STATE = {"target": None, "last": 0.0}
+STATE = {"target": None, "last": 0.0, "context": []}
 _KEY_CACHE = {}
 SESSION_ID = str(uuid.uuid4())  # OpenCode Go routes requests by session; one per server run
 
@@ -203,14 +229,19 @@ def api_key(llm):
     return str(key)
 
 
-def call_llm(cfg, system, text):
+def user_message(text, before=""):
+    head = f"<before>\n{before}\n</before>\n" if before else ""
+    return f"{head}<transcript>\n{text}\n</transcript>"
+
+
+def call_llm(cfg, system, text, before=""):
     llm = cfg["llm"]
     u = urllib.parse.urlsplit(llm["base_url"])
     body = {
         "model": llm["model"],
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": f"<transcript>\n{text}\n</transcript>"},
+            {"role": "user", "content": user_message(text, before)},
         ],
         "stream": False,
         "temperature": llm.get("temperature", 0.2),
@@ -236,49 +267,150 @@ def call_llm(cfg, system, text):
     return json.loads(data)["choices"][0]["message"].get("content") or ""
 
 
-def process_text(cfg, raw, audio_s, now, state=None, llm=None, template=None, glossary=None):
+def process_text(cfg, raw, audio_s, now, state=None, llm=None, template=None, glossary=None,
+                 before_text=None):
     """Clean up or translate one piece of dictation. Returns (text, log entry)."""
     state = STATE if state is None else state
     llm = llm or call_llm
     entry = {"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
              "raw": raw, "audio_s": round(audio_s, 2) if audio_s else None}
 
+    # A piece belongs to the current dictation when the silence before it (time since
+    # the last piece minus its own length) is short. Otherwise start fresh.
+    pause = now - state.get("last", 0.0) - (audio_s or 0)
+    if pause > cfg.get("same_dictation_pause_seconds", 10):
+        state["target"], state["context"] = None, []
+    state["last"] = now
+
     target, text = detect_trigger(raw)
     if target:
         mode = "translate"
         state["target"] = target
-    elif state.get("target") and now - state.get("last", 0.0) <= (audio_s or 0) + cfg.get("continue_slack_seconds", 2.5):
-        # The next piece of the same dictation arrives about one piece-length later.
+    elif state.get("target"):
         target, mode = state["target"], "translate-cont"
     else:
-        mode, state["target"] = "clean", None
-    state["last"] = now
+        mode = "clean"
     entry.update(mode=mode, target=target)
+
+    text = strip_edge_fillers(text)
+    if not text or FILLER_ONLY_RE.match(text):
+        entry.update(out="", used="drop", reason="filler")
+        return "", entry
+    fallback = raw if target else text  # a failed translation shows the raw words, trigger included
 
     default_language = cfg.get("default_language")
     if not target and not default_language and len(text.split()) < cfg.get("min_words", 3):
-        entry.update(out=raw, used="raw", reason="short")
-        return raw, entry
+        entry.update(out=text, used="raw", reason="short")
+        remember(state, text)
+        return text, entry
 
     if template is None:
         with open(PROMPT_PATH, encoding="utf-8") as f:
             template = f.read()
     if glossary is None:
         glossary = load_glossary()
+    if before_text is None:
+        before = " ".join(state.get("context", []))[-cfg.get("context_chars", 600):]
+    else:  # the stager's draft is the context while capturing
+        before = before_text
     started = time.monotonic()
     try:
-        out = postprocess(llm(cfg, build_prompt(template, target, default_language, glossary), text), text)
-    except Exception as e:  # network, auth, bad JSON: fall back to the raw text
-        entry.update(out=raw, used="raw", reason=f"llm_error: {type(e).__name__}: {e}"[:300],
+        prompt = build_prompt(template, target, default_language, glossary)
+        out = postprocess(llm(cfg, prompt, text, before), text)
+    except Exception as e:  # network, auth, bad JSON: fall back to Parakeet's words
+        entry.update(out=fallback, used="raw", reason=f"llm_error: {type(e).__name__}: {e}"[:300],
                      llm_ms=int((time.monotonic() - started) * 1000))
-        return raw, entry
+        remember(state, fallback)
+        return fallback, entry
     entry["llm_ms"] = int((time.monotonic() - started) * 1000)
     bad = problem(text, out, bool(target or default_language))
     if bad:
-        entry.update(out=raw, used="raw", reason=bad, rejected=out[:2000])
-        return raw, entry
+        entry.update(out=fallback, used="raw", reason=bad, rejected=out[:2000])
+        remember(state, fallback)
+        return fallback, entry
     entry.update(out=out, used="llm")
+    remember(state, out)
     return out, entry
+
+
+def strip_edge_fillers(text):
+    """Drop um/uh at the start and end of a piece, keeping a leading capital letter."""
+    stripped = TRAILING_FILLER_RE.sub("", LEADING_FILLER_RE.sub("", text or "")).strip()
+    if stripped and stripped != (text or "").strip() and text.lstrip()[:1].isupper():
+        stripped = stripped[0].upper() + stripped[1:]
+    return stripped
+
+
+def remember(state, text):
+    """Keep the last few pieces of the current dictation as context for the next one."""
+    if text.strip():
+        context = state.setdefault("context", [])
+        context.append(text.strip())
+        del context[:-6]
+
+
+_STAGE = None
+_STAGE_LOCK = threading.Lock()
+
+
+def get_stage(cfg=None):
+    """The one prompt-stager draft, loaded from stage.json on first use."""
+    global _STAGE
+    with _STAGE_LOCK:
+        if _STAGE is None:
+            cfg = cfg or load_config()
+            _STAGE = stage_mod.Stage(STAGE_PATH,
+                                     heartbeat_seconds=cfg.get("stage_heartbeat_seconds", 20),
+                                     idle_seconds=cfg.get("stage_idle_minutes", 10) * 60)
+        return _STAGE
+
+
+def rewrite_stage(cfg, stg, llm=None, background=False):
+    """Second pass: rewrite the whole draft into one clear prompt. The draft is kept on failure.
+
+    The panel uses background=True: this returns at once with the draft marked busy and the
+    panel sees the result on its next poll, so no call waits on the LLM and the polls (the
+    capture heartbeat) keep going while it runs."""
+    begun = stg.begin_rewrite()
+    if begun is None:
+        return stg.snapshot()
+    if not background:
+        return _rewrite(cfg, stg, begun, llm)
+
+    def run():
+        try:
+            _rewrite(cfg, stg, begun, llm)
+        except Exception as e:  # never leave the draft stuck as busy
+            stg.fail_rewrite(f"Rewrite failed ({type(e).__name__}). Your draft is unchanged.")
+
+    threading.Thread(target=run, name="rewrite", daemon=True).start()
+    return stg.snapshot()
+
+
+def _rewrite(cfg, stg, begun, llm=None):
+    llm = llm or call_llm
+    base, base_version = begun
+    entry = {"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+             "mode": "rewrite", "raw": base}
+    started = time.monotonic()
+    try:
+        with open(REWRITE_PATH, encoding="utf-8") as f:
+            template = f.read()
+        prompt = build_prompt(template, None, cfg.get("default_language"), load_glossary())
+        rcfg = dict(cfg, llm=dict(cfg["llm"], timeout_seconds=cfg.get("rewrite_timeout_seconds", 60),
+                                  max_tokens=cfg.get("rewrite_max_tokens", 4000)))
+        out = postprocess(llm(rcfg, prompt, base), base)
+        bad = problem(base, out, bool(cfg.get("default_language")))
+        if bad:
+            raise ValueError(f"the model returned something {bad.replace('_', ' ')}")
+    except Exception as e:
+        entry.update(used="fail", reason=f"{type(e).__name__}: {e}"[:300],
+                     llm_ms=int((time.monotonic() - started) * 1000))
+        write_log(cfg, entry)
+        return stg.fail_rewrite(f"Rewrite failed ({type(e).__name__}). Your draft is unchanged.")
+    entry.update(used="llm", out=out, llm_ms=int((time.monotonic() - started) * 1000))
+    write_log(cfg, entry)
+    return stg.finish_rewrite(base, base_version, out)
 
 
 def write_log(cfg, entry):
@@ -305,6 +437,12 @@ def forward(cfg, method, path, headers, body, timeout=120):
         return resp.status, resp.getheader("Content-Type", "application/octet-stream"), resp.read()
     finally:
         conn.close()
+
+
+def parakeet_down(cfg, e):
+    """The error Goose shows when Parakeet is not answering."""
+    return (f"speech layer: Parakeet is not running at {cfg.get('asr_url', DEFAULTS['asr_url'])} "
+            f"(see ~/.config/goose/speech-layer/README.md): {e}")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -338,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, "application/json", json.dumps(obj, ensure_ascii=False).encode())
 
     def do_GET(self):
+        if self.path.split("?")[0].rstrip("/") == "/stage":
+            return self._json(200, get_stage().snapshot(poll=True))  # the panel's heartbeat
         if self.path.split("?")[0].rstrip("/") == "/health":
             cfg = load_config()
             try:
@@ -350,15 +490,42 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self._body()
-        if self.path.split("?")[0].rstrip("/").endswith("/audio/transcriptions"):
+        path = self.path.split("?")[0].rstrip("/")
+        if path.startswith("/stage/"):
+            return self._stage(path, body)
+        if path.endswith("/audio/transcriptions"):
             return self._transcribe(body)
         self._passthrough(body)
 
-    def _passthrough(self, body):
+    def _stage(self, path, body):
         try:
-            status, ctype, data = forward(load_config(), self.command, self.path, self.headers, body)
+            args = json.loads(body or b"{}")
+        except ValueError:
+            args = {}
+        args = args if isinstance(args, dict) else {}
+        stg = get_stage()
+        actions = {
+            "/stage/open": stg.open,
+            "/stage/capture": lambda: stg.set_capture(bool(args.get("on"))),
+            "/stage/draft": lambda: stg.set_draft(args.get("text", ""), args.get("base_version", 0)),
+            "/stage/rewrite": lambda: rewrite_stage(load_config(), stg, background=True),
+            "/stage/undo": stg.undo,
+            "/stage/clear": stg.clear,
+            "/stage/copied": stg.copied,
+        }
+        if path not in actions:
+            return self._json(404, {"error": {"message": f"unknown stage action: {path}"}})
+        try:
+            return self._json(200, actions[path]())
+        except (TypeError, ValueError) as e:
+            return self._json(400, {"error": {"message": str(e)}})
+
+    def _passthrough(self, body):
+        cfg = load_config()
+        try:
+            status, ctype, data = forward(cfg, self.command, self.path, self.headers, body)
         except OSError as e:
-            return self._json(502, {"error": {"message": f"speech layer: Parakeet unreachable: {e}"}})
+            return self._json(502, {"error": {"message": parakeet_down(cfg, e)}})
         self._send(status, ctype, data)
 
     def _transcribe(self, body):
@@ -369,10 +536,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 status, ctype, data = forward(cfg, "POST", self.path, self.headers, body)
             except OSError as e:
-                return self._json(502, {"error": {"message": f"speech layer: Parakeet unreachable: {e}"}})
+                return self._json(502, {"error": {"message": parakeet_down(cfg, e)}})
             asr_ms = int((time.monotonic() - started) * 1000)
             fmt = (form_field(body, "response_format") or "json").lower()
-            if status != 200 or not cfg.get("enabled", True) or fmt not in ("json", "verbose_json", "text"):
+            if status != 200 or fmt not in ("json", "verbose_json", "text"):
                 return self._send(status, ctype, data)
             if fmt == "text":
                 raw, obj = data.decode("utf-8", "replace").strip(), None
@@ -384,10 +551,26 @@ class Handler(BaseHTTPRequestHandler):
                 raw = obj.get("text") if isinstance(obj, dict) else None
                 if not isinstance(raw, str):
                     return self._send(status, ctype, data)
+            stg = get_stage(cfg)
+            staging = stg.capturing()
+            enabled = cfg.get("enabled", True)
+            if not enabled and not staging:
+                return self._send(status, ctype, data)
             try:
-                out, entry = process_text(cfg, raw, wav_seconds(body), arrived)
+                if enabled:
+                    out, entry = process_text(
+                        cfg, raw, wav_seconds(body), arrived,
+                        before_text=stg.tail(cfg.get("context_chars", 600)) if staging else None)
+                else:  # cleanup is off, but the open stager still collects the words as heard
+                    out, entry = raw, {"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                       "raw": raw, "out": raw, "used": "raw", "reason": "disabled"}
             except Exception as e:  # a bug here must not cost the user their dictation
                 out, entry = raw, {"raw": raw, "out": raw, "used": "raw", "reason": f"bug: {e!r}"[:300]}
+            if staging:
+                # The stager panel is open: the words go into its draft, not the chat box.
+                stg.append(out)
+                entry["staged"] = True
+                out = ""
             entry["asr_ms"] = asr_ms
             write_log(cfg, entry)
             if obj is None:
@@ -399,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
 def main(argv):
     if len(argv) >= 3 and argv[1] == "--text":
         out, entry = process_text(load_config(), " ".join(argv[2:]), None, time.monotonic(),
-                                  state={"target": None, "last": 0.0})
+                                  state={"target": None, "last": 0.0, "context": []})
         print(out)
         print(json.dumps({k: entry.get(k) for k in ("mode", "target", "used", "reason", "llm_ms")}),
               file=sys.stderr)

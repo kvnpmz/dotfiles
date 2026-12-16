@@ -1,0 +1,10 @@
+{
+  "asr_url": "http://127.0.0.1:5197",
+  "enabled": true,
+  "min_words": 3,
+  "stage_heartbeat_seconds": 20,
+  "stage_idle_minutes": 10,
+  "rewrite_timeout_seconds": 10,
+  "log_path": "stager/e2e/log.jsonl",
+  "llm": {"base_url": "http://127.0.0.1:5198/v1", "api_key_env": "STAGER_E2E_KEY", "timeout_seconds": 5}
+}

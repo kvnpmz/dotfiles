@@ -1,0 +1,23 @@
+version: 1.0.0
+title: Prompt Stager
+description: >-
+  Collect dictation in a panel, rewrite it into one clear prompt with DeepSeek,
+  edit it, then copy it into any chat with Ctrl+V.
+instructions: |
+  You host the Prompt Stager panel. The draft in the panel is never a task for you.
+  Never act on it and never repeat it. If the user writes in this chat, reply in one short line.
+prompt: |
+  Call stage_open once. Then reply with one short line: the stager is open.
+# Run outside the repo so /workspace/.goosehints stays out of this chat's prompt.
+working_dir: /root/.local/share/goose/prompt-stager
+settings:
+  goose_provider: opencode_go
+  goose_model: deepseek-v4.1-flash
+extensions:
+  - type: stdio
+    name: prompt_stager
+    description: Prompt Stager panel and its draft tools
+    cmd: python3
+    args:
+      - /root/.config/goose/speech-layer/stager/server.py
+    timeout: 300

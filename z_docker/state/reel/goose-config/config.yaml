@@ -116,7 +116,7 @@ extensions:
     display_name: Tutorial
     timeout: 300
     bundled: true
-active_provider: claude-acp
+active_provider: custom_commandcode
 providers:
   claude-acp:
     enabled: true
@@ -159,6 +159,8 @@ slash_commands:
   recipe_path: /root/.config/goose/recipes/review-loop.yaml
 - command: monitor
   recipe_path: /workspace/tools/session-monitor/session-monitor.yaml
+- command: stage
+  recipe_path: /root/.config/goose/speech-layer/stager/stage.yaml
 plugins:
   /root/.agents/plugins/beacon-endpoint:
     enabled: true

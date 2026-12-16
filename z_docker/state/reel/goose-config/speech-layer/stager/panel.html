@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Stager</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1c1c1e; --muted: #6b6b70; --line: #e3e3e8;
+    --card: #fafafa; --chip: #ececf1;
+    --on: #1a7f37; --on-bg: #e6f4ea;
+    --busy: #9a6700; --busy-bg: #fff4d6;
+    --off: #57606a; --off-bg: #eef0f2;
+    --bad: #b42318; --accent: #3b5bdb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e20; --fg: #e8e8ea; --muted: #9a9aa2; --line: #34343a;
+      --card: #26262a; --chip: #34343a;
+      --on: #7ee2a8; --on-bg: #1c3325;
+      --busy: #f2c94c; --busy-bg: #3a3118;
+      --off: #b3b3bb; --off-bg: #2c2c31;
+      --bad: #ff8a80; --accent: #8fa7ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 10px 12px 8px; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .title { font-weight: 600; font-size: 14px; }
+  .chip {
+    font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 999px; background: var(--off-bg); color: var(--off);
+  }
+  .chip.on { background: var(--on-bg); color: var(--on); }
+  .chip.busy { background: var(--busy-bg); color: var(--busy); }
+  .grow { flex: 1 1 auto; }
+  button {
+    font: inherit; color: var(--fg); background: var(--chip);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  textarea {
+    display: block; width: 100%; min-height: 230px; resize: vertical;
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--fg); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea[readonly] { opacity: .65; }
+  .bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .status { color: var(--muted); font-size: 11.5px; margin-top: 6px; min-height: 1.45em; }
+  .status.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">Prompt Stager</div>
+  <span class="chip" id="chip">starting</span>
+  <div class="grow"></div>
+  <button id="capture" type="button" title="Send dictation here, or back to the chat box">Pause capture</button>
+</header>
+<textarea id="draft" spellcheck="true"
+  placeholder="Talk with Goose's mic. Your words collect here, cleaned up piece by piece. Edit freely."></textarea>
+<div class="bar">
+  <button id="rewrite" type="button" title="DeepSeek rewrites the whole draft into one clear prompt">Rewrite</button>
+  <button id="undo" type="button" title="Undo the last rewrite or new prompt">Undo</button>
+  <button id="clear" type="button" title="Start a new prompt (Undo brings this one back)">New prompt</button>
+  <div class="grow"></div>
+  <button id="copy" type="button" class="primary" title="Copy, then paste with Ctrl+V in any chat">Copy</button>
+</div>
+<div class="status" id="status"></div>
+<script>
+(function () {
+  "use strict";
+
+  var POLL_MS = 1000;
+  var SAVE_DELAY_MS = 700;
+  var FLASH_MS = 6000;
+  var protocolVersion = "2025-11-21";
+
+  var nextId = 1;
+  var waiting = new Map();
+  var lastHeight = 0;
+  var snap = null;          // last state from the speech layer
+  var loadedVersion = -1;   // draft version the text box was filled from
+  var dirty = false;        // the text box has edits that are not saved yet
+  var editSeq = 0;          // bumps on every keystroke
+  var changeSeq = 0;        // bumps when a change comes back; polls sent before it are stale
+  var saveTimer = null;
+  var working = "";         // label of the button action in progress
+  var pollError = "";
+  var flash = "";
+  var flashBad = false;
+  var flashTimer = null;
+
+  var els = {
+    chip: document.getElementById("chip"),
+    capture: document.getElementById("capture"),
+    draft: document.getElementById("draft"),
+    rewrite: document.getElementById("rewrite"),
+    undo: document.getElementById("undo"),
+    clear: document.getElementById("clear"),
+    copy: document.getElementById("copy"),
+    status: document.getElementById("status")
+  };
+
+  // -- MCP Apps plumbing (same as the Session Monitor board) ----------------
+
+  function send(msg) {
+    var out = { jsonrpc: "2.0" };
+    for (var k in msg) out[k] = msg[k];
+    window.parent.postMessage(out, "*");
+  }
+
+  function request(method, params, timeoutMs) {
+    var id = nextId++;
+    send({ id: id, method: method, params: params || {} });
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        waiting.delete(id);
+        reject(new Error("timeout: " + method));
+      }, timeoutMs || 20000);
+      waiting.set(id, {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function (e) { clearTimeout(timer); reject(e); }
+      });
+    });
+  }
+
+  window.addEventListener("message", function (e) {
+    var m = e.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && waiting.has(m.id)) {
+      var w = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error((m.error && m.error.message) || "error"));
+      else w.resolve(m.result);
+      return;
+    }
+    if (m.id !== undefined && m.method) send({ id: m.id, result: {} });
+  });
+
+  async function initialize() {
+    await request("ui/initialize", {
+      appInfo: { name: "prompt-stager", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline"] },
+      protocolVersion: protocolVersion
+    });
+    send({ method: "ui/notifications/initialized", params: {} });
+    resize();
+  }
+
+  function resize() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    h = Math.max(200, Math.min(1200, h));
+    if (Math.abs(h - lastHeight) < 4) return;
+    lastHeight = h;
+    send({ method: "ui/notifications/size-changed", params: { height: h } });
+  }
+
+  async function tool(name, args, timeoutMs) {
+    var r = await request("tools/call", { name: name, arguments: args || {} }, timeoutMs || 15000);
+    if (r && r.isError) {
+      throw new Error((r.content && r.content[0] && r.content[0].text) || "error");
+    }
+    return (r && r.structuredContent) || null;
+  }
+
+  // -- drawing --------------------------------------------------------------
+
+  function setFlash(text, bad) {
+    flash = text || "";
+    flashBad = !!bad;
+    if (flashTimer) clearTimeout(flashTimer);
+    if (flash) flashTimer = setTimeout(function () { flash = ""; flashBad = false; render(); }, FLASH_MS);
+    render();
+  }
+
+  function fillTextarea(text) {
+    var ta = els.draft;
+    var focused = document.activeElement === ta;
+    var caretAtEnd = ta.selectionStart === ta.value.length;
+    var start = ta.selectionStart, end = ta.selectionEnd;
+    var nearBottom = ta.scrollHeight - ta.scrollTop - ta.clientHeight < 30;
+    ta.value = text;
+    if (focused) {
+      if (caretAtEnd) { ta.selectionStart = ta.selectionEnd = text.length; }
+      else { ta.selectionStart = start; ta.selectionEnd = end; }
+    }
+    if (nearBottom) ta.scrollTop = ta.scrollHeight;
+  }
+
+  function apply(state) {
+    if (!state) return;
+    snap = state;
+    if (!dirty && state.version !== loadedVersion) {
+      fillTextarea(state.draft || "");
+      loadedVersion = state.version;
+    }
+    render();
+  }
+
+  function render() {
+    var s = snap || {};
+    var busy = working || s.busy || "";
+    var live = !!s.capturing && !pollError;
+    els.chip.className = "chip" + (busy ? " busy" : live ? " on" : "");
+    els.chip.textContent = busy ? busy : pollError ? "Offline" : live ? "Capturing" : "Paused";
+    els.capture.textContent = s.capture ? "Pause capture" : "Capture";
+    var hasText = els.draft.value.trim().length > 0;
+    els.rewrite.disabled = !!busy || !hasText;
+    els.copy.disabled = !!busy || !hasText;
+    els.undo.disabled = !!busy || !s.can_undo;
+    els.clear.disabled = !!busy;
+    els.capture.disabled = !!busy || !snap;
+    els.draft.readOnly = !!busy;
+    var words = (els.draft.value.match(/\S+/g) || []).length;
+    var text = pollError || flash || s.note || (words + (words === 1 ? " word" : " words"));
+    els.status.textContent = text;
+    els.status.className = "status" + (pollError || flashBad ? " bad" : "");
+    resize();
+  }
+
+  // -- talking to the speech layer -----------------------------------------
+
+  async function poll() {
+    var sent = changeSeq;
+    try {
+      var state = await tool("stage_state", {}, 8000);
+      pollError = "";
+      // A change that finished while this poll was out already showed newer text.
+      if (sent === changeSeq) apply(state); else render();
+    } catch (err) {
+      pollError = err.message;
+      render();
+    }
+    setTimeout(poll, POLL_MS);
+  }
+
+  function saveSoon(delay) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      save().catch(function (err) { setFlash("Could not save your edit: " + err.message, true); });
+    }, delay);
+  }
+
+  // Saves the text box. False when the layer refused because a rewrite is running.
+  async function save() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (!dirty) return true;
+    var seq = editSeq;
+    var text = els.draft.value;
+    var state = await tool("stage_set_draft", { text: text, base_version: loadedVersion });
+    if (!state) return true;
+    changeSeq += 1;
+    if (state.busy) {
+      // Keep the edit in the box and try again once the rewrite is done.
+      snap = state;
+      saveSoon(1500);
+      render();
+      return false;
+    }
+    if (seq === editSeq) {
+      dirty = false;
+      loadedVersion = -1;  // refill: the layer may have added words spoken meanwhile
+      apply(state);
+    } else {
+      // Still typing. Keep the new keystrokes and add any words spoken meanwhile.
+      var draft = state.draft || "";
+      if (draft.length > text.length && draft.indexOf(text) === 0) {
+        fillTextarea(els.draft.value + draft.slice(text.length));
+      }
+      loadedVersion = state.version;
+      snap = state;
+      render();
+    }
+    return true;
+  }
+
+  async function act(label, name, args, timeoutMs) {
+    if (working) return;
+    working = label;
+    setFlash("");
+    try {
+      if (!(await save())) {  // never lose an edit
+        setFlash("Wait for the rewrite to finish, then try again.", true);
+        return;
+      }
+      var state = await tool(name, args || {}, timeoutMs);
+      changeSeq += 1;
+      loadedVersion = -1;
+      dirty = false;
+      apply(state);
+    } catch (err) {
+      setFlash(err.message, true);
+    } finally {
+      working = "";
+      render();
+    }
+  }
+
+  els.draft.addEventListener("input", function () {
+    dirty = true;
+    editSeq += 1;
+    saveSoon(SAVE_DELAY_MS);
+    render();
+  });
+  // Starts the rewrite and returns at once; the polls show "rewriting" and then the result.
+  els.rewrite.addEventListener("click", function () { act("Rewriting", "stage_rewrite"); });
+  els.undo.addEventListener("click", function () { act("Undoing", "stage_undo"); });
+  els.clear.addEventListener("click", function () { act("Clearing", "stage_clear"); });
+  els.copy.addEventListener("click", function () { act("Copying", "stage_copy", {}, 15000); });
+  els.capture.addEventListener("click", function () {
+    act("Saving", "stage_capture", { on: !(snap && snap.capture) });
+  });
+
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(document.body);
+
+  (async function start() {
+    try { await initialize(); } catch (err) { /* keep going; polling reports problems */ }
+    poll();
+  })();
+})();
+</script>
+</body>
+</html>

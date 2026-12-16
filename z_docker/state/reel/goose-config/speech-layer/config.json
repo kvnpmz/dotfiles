@@ -4,7 +4,12 @@
   "enabled": true,
   "default_language": null,
   "min_words": 3,
-  "continue_slack_seconds": 2.5,
+  "same_dictation_pause_seconds": 10,
+  "context_chars": 600,
+  "stage_heartbeat_seconds": 20,
+  "stage_idle_minutes": 10,
+  "rewrite_timeout_seconds": 60,
+  "rewrite_max_tokens": 4000,
   "log_path": "log.jsonl",
   "llm": {
     "base_url": "https://opencode.ai/zen/go/v1",
