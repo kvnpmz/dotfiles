@@ -9,6 +9,7 @@ pdfcraft = [
 
 [open]
 prepend_rules = [
-    { url = "*.pdf", use = "pdfcraft" }
+    { url = "*.pdf", use = "pdfcraft" },
+    { url = "*.srt", use = "edit" },
 ]
 

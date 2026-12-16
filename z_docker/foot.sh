@@ -3,7 +3,7 @@ exec docker run -it \
     --name main-box-foot \
     --security-opt no-new-privileges \
     --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER \
-    --pids-limit 1024 --memory=16g --memory-swap=16g --cpus=8 --shm-size=2g \
+    --pids-limit 1024 --memory=24g --memory-swap=28g --cpus=8 --shm-size=2g \
     --device /dev/dri \
     --dns 8.8.8.8 --dns 1.1.1.1 \
     -e XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \

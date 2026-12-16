@@ -1,0 +1,1 @@
+goose speech layer on 127.0.0.1:5093 -> http://127.0.0.1:5095 + deepseek-v4.1-flash

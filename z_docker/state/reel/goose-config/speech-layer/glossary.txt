@@ -1,0 +1,25 @@
+# Names and terms the cleanup should spell correctly. One per line, # starts a comment.
+# Changes apply on the next dictation, no restart needed.
+
+# Corner
+Marv
+Gus
+Destiny
+Villa Rosa
+Golden Bay
+The Corner
+
+# Tools
+Goose
+Parakeet
+OpenCode Go
+DeepSeek
+Claude
+Claude Code
+Codex
+Gemini
+MCP
+ACP
+Sunbreak
+Afterrain
+MakeHuman

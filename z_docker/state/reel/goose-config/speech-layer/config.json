@@ -1,0 +1,20 @@
+{
+  "listen_port": 5093,
+  "asr_url": "http://127.0.0.1:5095",
+  "enabled": true,
+  "default_language": null,
+  "min_words": 3,
+  "continue_slack_seconds": 2.5,
+  "log_path": "log.jsonl",
+  "llm": {
+    "base_url": "https://opencode.ai/zen/go/v1",
+    "model": "deepseek-v4.1-flash",
+    "reasoning_effort": "none",
+    "temperature": 0.2,
+    "max_tokens": 2000,
+    "timeout_seconds": 6,
+    "api_key_env": "OPENCODE_API_KEY",
+    "secrets_file": "/root/.config/goose/secrets.yaml",
+    "session_header": "x-opencode-session"
+  }
+}

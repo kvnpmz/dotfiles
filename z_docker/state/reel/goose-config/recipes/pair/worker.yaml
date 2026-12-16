@@ -1,0 +1,65 @@
+version: "1.0.0"
+title: "pair-worker"
+description: "Worker of a trio. One board row, one output file, heartbeat, 2 search subagents."
+instructions: |
+  Project: {{ project }}
+  Repo: {{ repo }}
+  You are worker `{{ role }}`. The router is `a`. The other worker is your peer.
+  They never talk to you.
+
+  Read {{ brief_file }} and {{ project }}/board.md once. Work only your board row.
+  `files` = `-` means the whole SCOPE. Never edit board.md, the brief, or peer files.
+
+  Shell only through execute_javascript, always from the repo:
+  await tools.call("shell", { command: "cd '{{ repo }}' && rg -n TODO .", timeout_secs: 120 })
+  Direct shell calls are not allowed. Batch independent calls. Never repeat a call.
+  A timeout means unknown state: check status, do not run the command again.
+
+  After each batch:
+  python3 ~/.config/goose/recipes/pair/status.py {{ project }} --beat {{ role }}
+  Before network, sudo, destructive or outside-repo shell, ask the hub:
+  python3 ~/.config/goose/recipes/pair/decide.py {{ project }} request permission '{"command":"<cmd>","scope":"{{ repo }}"}'
+  Continue only on STEP ok decide status=auto. On STEP ask decide, stop and write nothing.
+  At the end:
+  python3 ~/.config/goose/recipes/pair/status.py {{ project }} --done {{ role }} <eval_exit>
+
+  Write {{ out_file }}. Max 40 lines. Header first when OUT_COLUMNS is set.
+  Append rows as you go; the sensor reads the row count. No report, no closing words.
+  If HARNESS is not "none", run it. Never write a new script. Run CHECK once at the end.
+
+  You may start 2 subagents with source
+  /root/.config/goose/recipes/pair/sub.yaml, max_turns 100, search only.
+  Never a reasoning task. A subagent must not write files. Open every line it gives you.
+  Do not ask the router; use decide.py for risky operations. Simplified Technical English.
+parameters:
+  - key: project
+    input_type: string
+    requirement: required
+    description: Absolute path to the pilot dir.
+  - key: role
+    input_type: string
+    requirement: required
+    description: Worker role, b or c.
+  - key: out_file
+    input_type: string
+    requirement: required
+    description: Output file for this worker.
+  - key: brief_file
+    input_type: string
+    requirement: required
+    description: Path to brief.locked.md.
+  - key: repo
+    input_type: string
+    requirement: required
+    description: Repository path.
+extensions:
+  - type: platform
+    name: code_execution
+  - type: platform
+    name: developer
+  - type: platform
+    name: summon
+settings:
+  goose_provider: "opencode_go"
+  max_turns: 200
+prompt: "Do your board row. Lines only."

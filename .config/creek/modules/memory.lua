@@ -26,8 +26,8 @@ function M.get(current_time)
 
             if total and available then
                 local used = total - available
-                local used_gb = used / 1048576
-                cached_status = string.format("%2.0f 󰓢", used_gb)
+                local used_pct = (used / total) * 100
+                cached_status = string.format("%3.0f 󰓢", used_pct)
             else
                 cached_status = ""
             end

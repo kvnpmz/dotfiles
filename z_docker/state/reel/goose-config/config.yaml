@@ -116,7 +116,7 @@ extensions:
     display_name: Tutorial
     timeout: 300
     bundled: true
-active_provider: opencode_go_cfg
+active_provider: claude-acp
 providers:
   claude-acp:
     enabled: true
@@ -142,9 +142,14 @@ providers:
     enabled: true
     model: gpt-6.3-astra
     configured: true
+  google:
+    enabled: true
+    model: gemini-4-hydrogen
+    configured: true
 GOOSE_THINKING_EFFORT: max
 GOOSE_LIVE_VOICE_ENABLED: true
-voice_dictation_provider: local
+voice_dictation_provider: openai
+OPENAI_HOST: http://127.0.0.1:5093
 voice_dictation_preferred_mic: d8f0a40af4bd968a66a140cf9f06ab0cd1cfecb145469272ef8b148369184e88
 LOCAL_WHISPER_MODEL: base
 slash_commands:
@@ -152,9 +157,12 @@ slash_commands:
   recipe_path: /root/.config/goose/recipes/agent-pair.yaml
 - command: rev
   recipe_path: /root/.config/goose/recipes/review-loop.yaml
+- command: monitor
+  recipe_path: /workspace/tools/session-monitor/session-monitor.yaml
 plugins:
   /root/.agents/plugins/beacon-endpoint:
     enabled: true
   /root/.agents/plugins/block-direct-shell:
     enabled: true
 GOOSE_MODE: auto
+GOOGLE_HOST: https://generativelanguage.googleapis.com

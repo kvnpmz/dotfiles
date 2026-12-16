@@ -66,6 +66,7 @@ else
 fi
 
 mpv \
+    --load-auto-profiles=no \
     --title="$TITLE" \
     "$LOOP_OPTION" \
     --playlist="$PLAYLIST" \
