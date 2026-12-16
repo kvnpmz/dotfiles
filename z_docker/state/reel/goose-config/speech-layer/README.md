@@ -52,10 +52,13 @@ capture back on. **Pause capture** sends dictation back to the chat box.
   the same draft.
 - The stager chat is a plain Goose chat on DeepSeek, because MCP App panels don't show in
   Claude or Codex ACP sessions. The chat does nothing with your draft.
-- Rewrite rules are in `rewrite.md`, read on every rewrite. If a rewrite fails, the draft stays
-  as it was and the panel says so.
+- Rewrite rules are in `rewrite.md`, read on every rewrite. A rewrite that fails or hangs is
+  tried once more (30 s, then 60 s). If that fails too, the draft stays as it was and the panel
+  says so in red.
+- After any failed DeepSeek request the layer starts a new OpenCode session. On 2026-12-16 the
+  layer's one long-lived session got stuck and every rewrite on it hung.
 - Settings in `config.json`: `stage_heartbeat_seconds`, `stage_idle_minutes`,
-  `rewrite_timeout_seconds`, `rewrite_max_tokens`.
+  `rewrite_first_try_seconds`, `rewrite_timeout_seconds`, `rewrite_max_tokens`.
 
 ## Files
 

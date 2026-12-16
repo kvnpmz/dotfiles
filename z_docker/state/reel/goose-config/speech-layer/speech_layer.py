@@ -103,7 +103,15 @@ TRAILING_FILLER_RE = re.compile(r"(?:[\s,]*\b" + _EDGE + r")+[\s,.!?…-]*$", re
 LOCK = threading.Lock()
 STATE = {"target": None, "last": 0.0, "context": []}
 _KEY_CACHE = {}
-SESSION_ID = str(uuid.uuid4())  # OpenCode Go routes requests by session; one per server run
+SESSION_ID = str(uuid.uuid4())  # OpenCode Go routes requests by session; see new_session()
+
+
+def new_session():
+    """Move to a new OpenCode session after a failure. OpenCode Go routes every request of a
+    session the same way. On 2026-12-16 three rewrites in a row hung for 60 s on the layer's
+    one long-lived session, while a fresh session did the same draft in 2 s."""
+    global SESSION_ID
+    SESSION_ID = str(uuid.uuid4())
 
 
 def load_config():
@@ -260,9 +268,13 @@ def call_llm(cfg, system, text, before=""):
                      headers=headers)
         resp = conn.getresponse()
         data = resp.read()
+    except Exception:
+        new_session()
+        raise
     finally:
         conn.close()
     if resp.status != 200:
+        new_session()
         raise RuntimeError(f"HTTP {resp.status}: {data[:200].decode('utf-8', 'replace')}")
     return json.loads(data)["choices"][0]["message"].get("content") or ""
 
@@ -397,16 +409,30 @@ def _rewrite(cfg, stg, begun, llm=None):
         with open(REWRITE_PATH, encoding="utf-8") as f:
             template = f.read()
         prompt = build_prompt(template, None, cfg.get("default_language"), load_glossary())
-        rcfg = dict(cfg, llm=dict(cfg["llm"], timeout_seconds=cfg.get("rewrite_timeout_seconds", 60),
-                                  max_tokens=cfg.get("rewrite_max_tokens", 4000)))
-        out = postprocess(llm(rcfg, prompt, base), base)
-        bad = problem(base, out, bool(cfg.get("default_language")))
-        if bad:
-            raise ValueError(f"the model returned something {bad.replace('_', ' ')}")
+        # A rewrite normally takes 2 to 10 s. If the first try fails or hangs, try once more
+        # on a new session (see new_session) before giving up.
+        tries = (cfg.get("rewrite_first_try_seconds", 30), cfg.get("rewrite_timeout_seconds", 60))
+        for i, timeout in enumerate(tries):
+            rcfg = dict(cfg, llm=dict(cfg["llm"], timeout_seconds=timeout,
+                                      max_tokens=cfg.get("rewrite_max_tokens", 4000)))
+            try:
+                out = postprocess(llm(rcfg, prompt, base), base)
+                bad = problem(base, out, bool(cfg.get("default_language")))
+                if bad:
+                    raise ValueError(f"the model returned something {bad.replace('_', ' ')}")
+                break
+            except Exception as e:
+                if i == len(tries) - 1:
+                    raise
+                entry["retry"] = f"{type(e).__name__}: {e}"[:200]
+                new_session()
     except Exception as e:
         entry.update(used="fail", reason=f"{type(e).__name__}: {e}"[:300],
                      llm_ms=int((time.monotonic() - started) * 1000))
         write_log(cfg, entry)
+        if isinstance(e, TimeoutError):
+            return stg.fail_rewrite("Rewrite failed: DeepSeek did not answer in time. "
+                                    "Your draft is unchanged. Try again.")
         return stg.fail_rewrite(f"Rewrite failed ({type(e).__name__}). Your draft is unchanged.")
     entry.update(used="llm", out=out, llm_ms=int((time.monotonic() - started) * 1000))
     write_log(cfg, entry)

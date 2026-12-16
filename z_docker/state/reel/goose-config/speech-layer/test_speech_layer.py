@@ -391,6 +391,33 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual((snap["draft"], snap["busy"]), ("Fix the login page.", ""))
         self.assertIn("unchanged", snap["note"])
 
+    def test_a_hung_rewrite_is_tried_again_on_a_new_session(self):
+        self.stage_call("POST", "/stage/open")
+        self.post(multipart(wav(1.0)))
+        timeouts = []
+
+        def flaky(cfg, system, text, before=""):
+            timeouts.append(cfg["llm"]["timeout_seconds"])
+            if len(timeouts) == 1:
+                raise TimeoutError("The read operation timed out")
+            return "Fix the login page now."
+
+        session = sl.SESSION_ID
+        with mock.patch.object(sl, "call_llm", flaky):
+            snap = self.rewrite()
+        self.assertEqual(snap["draft"], "Fix the login page now.")
+        self.assertEqual(timeouts, [30, 60])
+        self.assertNotEqual(sl.SESSION_ID, session)
+
+    def test_a_rewrite_that_keeps_timing_out_says_so(self):
+        self.stage_call("POST", "/stage/open")
+        self.post(multipart(wav(1.0)))
+        self.llm.error = TimeoutError("The read operation timed out")
+        snap = self.rewrite()
+        self.assertEqual(snap["draft"], "Fix the login page.")
+        self.assertIn("did not answer in time", snap["note"])
+        self.assertEqual(len([c for c in self.llm.calls if "plain paragraphs" in c[0]]), 2)
+
     def test_rewrite_runs_in_the_background(self):
         # The panel's polls are the capture heartbeat, so a slow rewrite must not hold them up.
         self.stage_call("POST", "/stage/open")
@@ -453,6 +480,14 @@ class CallLLMTests(unittest.TestCase):
         self.assertEqual(headers["x-opencode-session"], sl.SESSION_ID)
         self.assertEqual((body["model"], body["reasoning_effort"]), ("deepseek-v4.1-flash", "none"))
         self.assertEqual(body["messages"][1]["content"], "<transcript>\num fix it\n</transcript>")
+
+    def test_a_failed_call_moves_to_a_new_session(self):
+        llm = dict(sl.DEFAULTS["llm"], base_url="http://127.0.0.1:9/v1", timeout_seconds=2)
+        session = sl.SESSION_ID
+        with mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+            with self.assertRaises(OSError):
+                sl.call_llm({"llm": llm}, "system prompt", "fix it")
+        self.assertNotEqual(sl.SESSION_ID, session)
 
     def test_user_message_with_before(self):
         self.assertEqual(sl.user_message("Like the desktop UI?", "Do I need to restart Goose?"),

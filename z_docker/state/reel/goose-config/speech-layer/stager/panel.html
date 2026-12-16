@@ -218,9 +218,12 @@
     els.capture.disabled = !!busy || !snap;
     els.draft.readOnly = !!busy;
     var words = (els.draft.value.match(/\S+/g) || []).length;
-    var text = pollError || flash || s.note || (words + (words === 1 ? " word" : " words"));
+    var text = words + (words === 1 ? " word" : " words"), bad = false;
+    if (pollError) { text = pollError; bad = true; }
+    else if (flash) { text = flash; bad = flashBad; }
+    else if (s.note) { text = s.note; bad = /failed/i.test(s.note); }  // e.g. a rewrite that failed
     els.status.textContent = text;
-    els.status.className = "status" + (pollError || flashBad ? " bad" : "");
+    els.status.className = "status" + (bad ? " bad" : "");
     resize();
   }
 

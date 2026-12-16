@@ -275,7 +275,18 @@ async function main() {
     await waitFor(() => A.els.chip.textContent === "Capturing" && A.els.draft.value === bText, 8000),
     [A.els.chip.textContent, A.els.draft.value]);
 
-  // 10. The extension log has the actions but not the polls.
+  // 10. A rewrite that fails says so in red and leaves the draft alone.
+  A.type(" FAILME");
+  const failText = A.els.draft.value;
+  await waitFor(async () => (await layerState()).draft === failText);
+  await press(A, "rewrite");
+  check("a failed rewrite shows a red note",
+    await waitFor(() => A.els.status.textContent.startsWith("Rewrite failed") && A.els.status.className.includes("bad"), 6000),
+    [A.els.status.textContent, A.els.status.className]);
+  check("and the draft is unchanged", A.els.draft.value === failText && (await layerState()).draft === failText,
+    A.els.draft.value);
+
+  // 11. The extension log has the actions but not the polls.
   const slog = fs.readFileSync(path.join(E2E, "server.log"), "utf8");
   check("extension log skips polls", slog.includes("CALL stage_rewrite") && !slog.includes("stage_state"), slog);
 

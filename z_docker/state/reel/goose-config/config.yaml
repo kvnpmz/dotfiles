@@ -116,11 +116,11 @@ extensions:
     display_name: Tutorial
     timeout: 300
     bundled: true
-active_provider: custom_commandcode
+active_provider: claude-acp
 providers:
   claude-acp:
     enabled: true
-    model: default
+    model: fable
     configured: true
   custom_deepseek:
     enabled: true

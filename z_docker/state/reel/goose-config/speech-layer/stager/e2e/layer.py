@@ -53,6 +53,13 @@ class FakeLLM(Base):
         text = re.search(r"<transcript>\n(.*)\n</transcript>", user, re.S).group(1)
         rewrite = "plain paragraphs" in system
         CALLS.append({"rewrite": rewrite, "user": user})
+        if rewrite and "FAILME" in text:  # lets the harness test a rewrite that fails
+            data = b'{"error": "fake failure"}'
+            self.send_response(500)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if rewrite:
             time.sleep(1.5)
         self.reply({"choices": [{"message": {"content": ("Rewritten: " + text) if rewrite else text}}]})
