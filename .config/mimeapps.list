@@ -7,6 +7,7 @@ image/avif=swayimg.desktop
 image/svg+xml=swayimg.desktop
 image/heif=swayimg.desktop
 image/jxl=swayimg.desktop
+video/webm=mpv.desktop
 
 [Added Associations]
 image/png=swayimg.desktop;

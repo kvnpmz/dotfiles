@@ -1,5 +1,5 @@
 #!/usr/bin/sh
 
-# exec nvim "$@"
-exec /home/kevin/src/dez/zig-out/bin/dez "$@"
+exec nvim "$@"
+#exec /home/kevin/src/dez/zig-out/bin/dez "$@"
 
