@@ -3,53 +3,53 @@ Wi-Fi (NetworkManager / nmcli)
 -------
 
 * Check status:
-  nmcli general status
+nmcli general status
 
 * Show Wi-Fi networks:
-  nmcli device wifi list
+nmcli device wifi list
 
 * Connect:
-  nmcli device wifi connect "SSID" password "PASSWORD"
+nmcli device wifi connect "SSID" password "PASSWORD"
 
 * Show current connection:
-  nmcli connection show --active
+nmcli connection show --active
 
 * Disconnect:
-  nmcli device disconnect wlan0
+nmcli device disconnect wlan0
 
 -------
 Bluetooth (bluetoothctl)
 -------
 
 * Enter Bluetooth:
-  bluetoothctl
+bluetoothctl
 
 Inside bluetoothctl:
 
 * List devices:
-  devices
+devices
 
 * Scan:
-  scan on
+scan on
 
 * Stop scan:
-  scan off
+scan off
 
 * Pair:
-  pair MAC_ADDRESS
+pair MAC_ADDRESS
 
 * Connect:
-  connect MAC_ADDRESS
+connect MAC_ADDRESS
 
 * Disconnect:
-  disconnect MAC_ADDRESS
+disconnect MAC_ADDRESS
 
 * Forget device:
-  remove MAC_ADDRESS
+remove MAC_ADDRESS
 
 * Trust device (auto-connect):
-  trust MAC_ADDRESS
+trust MAC_ADDRESS
 
 * Exit:
-  quit
+quit
 

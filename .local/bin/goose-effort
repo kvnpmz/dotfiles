@@ -20,7 +20,7 @@ def set_effort(eff):
     cfg["default_effort"] = eff
     json.dump(cfg, open(CONFIG, "w"), indent=2)
     print("set to %s" % eff)
-    print("restart the Goose app for it to apply")
+    print("restart proxy to apply:  sv restart /home/kevin/.config/service/goose-thinking-proxy")
 
 
 if __name__ == "__main__":

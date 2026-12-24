@@ -1,34 +1,41 @@
 #!/bin/sh
-# Ensure the thinking proxy is running. Idempotent, safe to call anytime.
-# Used by rc.local on boot and callable by hand after a container rebuild.
+# HOST ensure the goose thinking proxy is running on 127.0.0.1:8890.
+# Idempotent, safe to call anytime. Uses host runit service in ~/.config/service.
 set -eu
 
-PORT=$(python3 -c "import json;print(json.load(open('/root/.config/goose/thinking-proxy/config.json'))['port'])" 2>/dev/null || echo 8890)
+CONFIG="/home/kevin/.config/goose/thinking-proxy/config.json"
+SERVICE="/home/kevin/.config/service/goose-thinking-proxy"
+PROXY="/home/kevin/.config/goose/thinking-proxy/proxy.py"
 
-if curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null; then
+PORT=$(python3 -c "import json;print(json.load(open('$CONFIG'))['port'])" 2>/dev/null || echo 8890)
+
+healthy() {
+    curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/health"
+}
+
+# Already healthy -> nothing to do (does NOT restart or re-apply config.json).
+if healthy; then
     exit 0
 fi
 
-# Prefer runit so it restarts on crash; fall back to a bare process.
-if command -v runsv >/dev/null 2>&1 && [ -d /etc/service/goose-thinking-proxy ]; then
-    if ! pgrep -f "runsv goose-thinking-proxy" >/dev/null 2>&1; then
-        ( cd /etc/service && setsid /usr/bin/runsv goose-thinking-proxy >/dev/null 2>&1 & )
-    fi
+# Prefer the user's runit service (runsvdir on ~/.config/service).
+if command -v sv >/dev/null 2>&1 && [ -f "$SERVICE/run" ]; then
+    SVDIR="/home/kevin/.config/service" sv start "$SERVICE" >/dev/null 2>&1 || true
 else
-    if ! pgrep -f "thinking-proxy/proxy.py" >/dev/null 2>&1; then
-        setsid /usr/bin/python3 /root/.config/goose/thinking-proxy/proxy.py >/dev/null 2>&1 &
+    # Fallback: only start if no host proxy.py process is running (ignore container's /root proxy).
+    if ! ps -eo user,args | awk -v p="$PROXY" '$1 == "kevin" && index($0, p) > 0 { found=1 } END { exit !found }'; then
+        setsid /usr/bin/python3 -B "$PROXY" >/dev/null 2>&1 &
     fi
 fi
 
-# Wait for the socket. runit bootstraps its supervise dir first, so give it room.
 i=0
-while [ "$i" -lt 150 ]; do
-    if curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null; then
+while [ "$i" -lt 75 ]; do
+    if healthy; then
         exit 0
     fi
     i=$((i + 1))
     sleep 0.2
 done
 
-echo "goose-thinking-proxy failed to start" >&2
+echo "goose-thinking-proxy failed to start on port $PORT" >&2
 exit 1

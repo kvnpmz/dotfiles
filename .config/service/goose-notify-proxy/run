@@ -1,0 +1,3 @@
+#!/bin/sh
+exec 2>&1
+exec /usr/bin/python3 -B /home/kevin/.config/service/goose-notify-proxy/notify_dbus_forward.py /run/user/1000/goose-notify.sock

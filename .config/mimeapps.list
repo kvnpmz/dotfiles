@@ -8,6 +8,7 @@ image/svg+xml=swayimg.desktop
 image/heif=swayimg.desktop
 image/jxl=swayimg.desktop
 video/webm=mpv.desktop
+x-scheme-handler/claude-cli=claude-code-url-handler.desktop
 
 [Added Associations]
 image/png=swayimg.desktop;

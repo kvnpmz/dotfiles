@@ -16,8 +16,18 @@
       "context_limit": 1048576,
       "reasoning": true,
       "reasoning_options": [
-        { "type": "toggle" },
-        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
       ]
     },
     {
@@ -25,8 +35,18 @@
       "context_limit": 1000000,
       "reasoning": true,
       "reasoning_options": [
-        { "type": "toggle" },
-        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
       ]
     },
     {
@@ -34,8 +54,37 @@
       "context_limit": 1048576,
       "reasoning": true,
       "reasoning_options": [
-        { "type": "toggle" },
-        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kimi-k3.2-flash",
+      "context_limit": 1048576,
+      "reasoning": true,
+      "reasoning_options": [
+        {
+          "type": "toggle"
+        },
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ]
+        }
       ]
     }
   ]
