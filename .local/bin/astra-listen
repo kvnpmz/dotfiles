@@ -1,0 +1,282 @@
+#!/usr/bin/python3 -B
+"""Ask GPT-6.3 Astra (via Codex app-server) questions about audio files on the host.
+
+Standalone helper modeled on tools/corner/cornerctl/listening.py.
+Uses a temporary home linked to the host ~/.codex/auth.json ChatGPT login and
+cleans up all temporary files on exit. Never prints auth.json contents.
+"""
+import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
+import io
+import json
+import os
+import queue
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+MODEL = 'gpt-6.3-astra'
+EFFORTS = ('low', 'medium', 'high')
+RATE = 24000
+SHORTEST, LONGEST = 0.1, 180
+STARTUP = 45
+TIMEOUT = 600
+FFMPEG = '/usr/sbin/ffmpeg'
+INSTRUCTIONS = ('You evaluate audio recordings. Answer only from what you hear in the attached audio. '
+                'If no audio reached you or you cannot hear it, say so plainly instead of guessing.')
+DEVELOPER = 'There are no tools in this conversation. Reply directly with your answer.'
+CONFIG = '''cli_auth_credentials_store = "file"
+check_for_update_on_startup = false
+
+[history]
+persistence = "none"
+
+[analytics]
+enabled = false
+
+[features]
+plugins = false
+'''
+WINDOW = re.compile(r'(.+)@(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)')
+
+
+class Clip:
+    def __init__(self, spec):
+        m = WINDOW.fullmatch(spec)
+        name, start, end = m.groups() if m else (spec, '0', str(LONGEST))
+        path = Path(name).expanduser().resolve()
+        if not path.is_file():
+            raise SystemExit(f'no file: {path}')
+        start, end = float(start), float(end)
+        if end <= start:
+            raise SystemExit(f'{spec}: END must be greater than START')
+        dur = end - start
+        if dur < SHORTEST or dur > LONGEST:
+            raise SystemExit(f'{spec}: duration {dur:.3f}s must be between {SHORTEST} and {LONGEST} seconds')
+        trim = f'atrim=start={start}:end={end},asetpts=PTS-STARTPTS'
+        proc = subprocess.run(
+            [FFMPEG, '-v', 'error', '-nostdin', '-i', str(path), '-map', '0:a:0', '-ac', '1',
+             '-af', trim, '-ar', str(RATE), '-f', 's16le', '-'],
+            capture_output=True, timeout=120)
+        self.source = spec
+        self.pcm = proc.stdout
+        self.seconds = len(self.pcm) / 2 / RATE
+        if proc.returncode or self.seconds < SHORTEST:
+            err = proc.stderr.decode(errors='replace').strip().splitlines()
+            raise SystemExit(f'could not decode audio in {spec}' + (f': {err[0][:160]}' if err else ''))
+
+    def wav(self):
+        out = io.BytesIO()
+        with wave.open(out, 'wb') as handle:
+            handle.setparams((1, 2, RATE, 0, 'NONE', ''))
+            handle.writeframes(self.pcm)
+        return out.getvalue()
+
+
+class Server:
+    def __init__(self, root):
+        self.until = time.monotonic() + TIMEOUT
+        self.lock = threading.Lock()
+        self.count = 0
+        self.boxes = {}
+        self.inboxes = {}
+        self.closed = self.ended = False
+        self.root = root
+        self.home = root / 'home'
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.env = dict(os.environ, HOME=str(root), CODEX_HOME=str(self.home),
+                        LANG='C.UTF-8', PYTHONDONTWRITEBYTECODE='1')
+        self.proc = subprocess.Popen([self.codex_bin(), 'app-server'], cwd=self.home, env=self.env,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    @staticmethod
+    def codex_bin():
+        codex = shutil.which('codex')
+        if not codex:
+            raise SystemExit('codex not found in PATH (expected /home/kevin/.local/bin/codex)')
+        return codex
+
+    def __enter__(self):
+        try:
+            self.call('initialize', dict(clientInfo=dict(name='astra_listen', title='Astra listen', version='1'),
+                                         capabilities=dict(experimentalApi=True)))
+            self._send(dict(method='initialized'))
+            account = self.call('account/read', dict(refreshToken=False)).get('account') or {}
+            if account.get('type') != 'chatgpt':
+                raise SystemExit('astra-listen requires a ChatGPT Codex login; run `codex login` first')
+            models = self.call('model/list', dict(includeHidden=True)).get('data', [])
+            if not any(m.get('model') == MODEL and 'audio' in (m.get('inputModalities') or ()) for m in models):
+                raise SystemExit(f'this Codex login does not offer {MODEL} with audio input')
+        except BaseException:
+            self.close()
+            raise
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        for sig in (None, signal.SIGTERM, signal.SIGKILL):
+            try:
+                if sig:
+                    os.killpg(self.proc.pid, sig)
+                self.proc.wait(timeout=2)
+                break
+            except (subprocess.TimeoutExpired, ProcessLookupError):
+                continue
+        for box in [*self.boxes.values(), *self.inboxes.values()]:
+            box.put(None)
+        self.reader.join(timeout=2)
+
+    def _send(self, message):
+        try:
+            with self.lock:
+                self.proc.stdin.write((json.dumps(message) + '\n').encode())
+                self.proc.stdin.flush()
+        except (OSError, ValueError):
+            raise SystemExit('Codex app-server stopped unexpectedly')
+
+    def _read(self):
+        try:
+            for raw in self.proc.stdout:
+                try:
+                    message = json.loads(raw)
+                except ValueError:
+                    continue
+                params = message.get('params') or {}
+                if 'method' in message and 'id' in message:
+                    self._send(dict(id=message['id'], error=dict(code=-32601, message='not available')))
+                elif 'id' in message:
+                    box = self.boxes.pop(message['id'], None)
+                    if box:
+                        box.put(message)
+                elif params.get('threadId') in self.inboxes:
+                    self.inboxes[params['threadId']].put(message)
+        finally:
+            self.ended = True
+            for box in [*self.boxes.values(), *self.inboxes.values()]:
+                box.put(None)
+            self.proc.stdout.close()
+
+    def _take(self, box):
+        try:
+            message = box.get(timeout=max(0.01, self.until - time.monotonic()))
+        except queue.Empty:
+            raise SystemExit('no answer from Codex in time')
+        if message is None:
+            raise SystemExit('Codex app-server stopped')
+        return message
+
+    def call(self, method, params):
+        with self.lock:
+            self.count += 1
+            number = self.count
+            box = self.boxes[number] = queue.Queue()
+        self._send(dict(id=number, method=method, params=params))
+        reply = self._take(box)
+        if 'error' in reply:
+            raise SystemExit(f"Codex refused {method}: {str(reply['error'].get('message'))[:200]}")
+        return reply['result']
+
+    def ask(self, prompt, clips, choices, effort):
+        fields = dict(arrived=dict(type='boolean', description='Whether the attached audio reached you.'),
+                      heard=dict(type='string', description='Your answer, as short as the question allows.'))
+        if choices:
+            fields['choice'] = dict(type='string', enum=[*choices, 'cannot tell'])
+        schema = dict(type='object', additionalProperties=False, required=list(fields), properties=fields)
+        thread = self.call('thread/start', dict(
+            model=MODEL, ephemeral=True, isolatedDynamicTools=True, dynamicTools=[], environments=[],
+            baseInstructions=INSTRUCTIONS, developerInstructions=DEVELOPER))['thread']['id']
+        inbox = self.inboxes[thread] = queue.Queue()
+        items = [dict(type='text', text=prompt, text_elements=[])]
+        for clip in clips:
+            wav_path = self.home / f'{secrets.token_hex(5)}.wav'
+            wav_path.write_bytes(clip.wav())
+            items.append(dict(type='localAudio', path=str(wav_path)))
+        self.call('turn/start', dict(threadId=thread, input=items, effort=effort, outputSchema=schema))
+        text, problem = None, None
+        while True:
+            message = self._take(inbox)
+            method, params = message.get('method'), message.get('params') or {}
+            if method == 'item/completed' and (params.get('item') or {}).get('type') == 'agentMessage':
+                text = params['item'].get('text')
+            elif method == 'error':
+                problem = params.get('error')
+            elif method == 'turn/completed':
+                break
+        del self.inboxes[thread]
+        turn = params.get('turn') or {}
+        if turn.get('status') != 'completed' or text is None:
+            err = turn.get('error') or problem or {}
+            raise SystemExit(f"Codex could not answer: {str(err.get('message') or err)[:200]}")
+        try:
+            return json.loads(text)
+        except ValueError:
+            return {'heard': text}
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description='Ask gpt-6.3-astra questions about audio files via Codex app-server (ChatGPT login required).')
+    ap.add_argument('files', nargs='+', metavar='FILE[@START:END]',
+                    help='Audio file(s), optionally with start:end window in seconds (max 180s per clip)')
+    ap.add_argument('--ask', required=True, help='Question to ask about the audio')
+    ap.add_argument('--choices', help='Comma-separated choices (for single-clip questions)')
+    ap.add_argument('--effort', default='medium', choices=list(EFFORTS), help='Reasoning effort (default: medium)')
+    args = ap.parse_args()
+
+    choices = [c.strip() for c in args.choices.split(',') if c.strip()] if args.choices else None
+    if choices and len(choices) < 2:
+        raise SystemExit('--choices needs at least two comma-separated options')
+    if choices and len(args.files) > 1:
+        raise SystemExit('--choices is for a question about one recording')
+
+    clips = [Clip(f) for f in args.files]
+    real_home = Path.home()
+    login = (real_home / '.codex' / 'auth.json').resolve()
+    if not login.is_file():
+        raise SystemExit(f'Codex login not found at {login}; run `codex login` first')
+
+    with tempfile.TemporaryDirectory(prefix='astra-listen-') as tmp:
+        root = Path(tmp)
+        (root / 'home').mkdir()
+        (root / 'home' / 'auth.json').symlink_to(login)
+        (root / 'home' / 'config.toml').write_text(CONFIG)
+        # Keep PATH so codex finds node/tools; resolve codex before spawning.
+        Server.codex_bin()
+        with Server(root) as server:
+            for idx, clip in enumerate(clips, 1):
+                prompt = args.ask
+                if len(clips) > 1:
+                    prompt = f'Audio #{idx} ({clip.source}). {args.ask}'
+                ans = server.ask(prompt, [clip], choices, args.effort)
+                label = clip.source if len(clips) > 1 else clip.source
+                print(f'[{label}] (model={MODEL}, effort={args.effort}, arrived={ans.get("arrived")})')
+                if ans.get('choice') is not None:
+                    print(f'choice: {ans["choice"]}')
+                print(ans.get('heard', ''))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,42 @@
+{
+  "name": "opencode_go_cfg",
+  "engine": "openai",
+  "display_name": "OpenCode Go (effort in UI)",
+  "description": "OpenCode Go with the thinking-effort dropdown wired up",
+  "api_key_env": "OPENCODE_API_KEY",
+  "base_url": "http://127.0.0.1:8890/oc/zen/go/v1",
+  "session_id_header_override": "x-opencode-session",
+  "catalog_provider_id": "opencode-go",
+  "supports_streaming": true,
+  "requires_auth": true,
+  "preserves_thinking": true,
+  "models": [
+    {
+      "name": "muse-ember-1.1-free",
+      "context_limit": 1048576,
+      "reasoning": true,
+      "reasoning_options": [
+        { "type": "toggle" },
+        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+      ]
+    },
+    {
+      "name": "deepseek-v4.1-flash",
+      "context_limit": 1000000,
+      "reasoning": true,
+      "reasoning_options": [
+        { "type": "toggle" },
+        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+      ]
+    },
+    {
+      "name": "hy4-flash",
+      "context_limit": 1048576,
+      "reasoning": true,
+      "reasoning_options": [
+        { "type": "toggle" },
+        { "type": "effort", "values": ["low", "medium", "high", "max"] }
+      ]
+    }
+  ]
+}

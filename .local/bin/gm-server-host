@@ -1,0 +1,106 @@
+#!/bin/sh
+set -eu
+
+STATE="/home/kevin/.local/state/goose-mobile-host"
+TLS="/home/kevin/.config/goose/mobile-tls"
+GOOSE="/home/kevin/.local/opt/goose/Goose-linux-x64/resources/bin/goose"
+PORT=3284
+
+umask 077
+mkdir -p "$STATE"
+
+PID="$STATE/server.pid"
+LOG="$STATE/server.log"
+KEY="$STATE/secret.key"
+
+alive() {
+    [ -s "$PID" ] &&
+    kill -0 "$(cat "$PID")" 2>/dev/null &&
+    tr '\000' '\n' < "/proc/$(cat "$PID")/cmdline" |
+        grep -Fxq "$GOOSE"
+}
+
+port_listening() {
+    python3 -c '
+import socket, sys
+s = socket.socket()
+s.settimeout(1)
+try:
+    s.connect(("127.0.0.1", 3284))
+except OSError:
+    sys.exit(1)
+finally:
+    s.close()
+sys.exit(0)
+'
+}
+
+case "${1:-start}" in
+    start)
+        if alive; then
+            echo "Goose Mobile host server already running."
+            exit 0
+        fi
+        if port_listening; then
+            echo "Refusing to start: port $PORT is already listening." >&2
+            exit 1
+        fi
+        if [ ! -s "$KEY" ]; then
+            openssl rand -hex 32 > "$KEY"
+            chmod 600 "$KEY"
+        fi
+
+        export GOOSE_SERVER__SECRET_KEY="$(cat "$KEY")"
+        export GOOSE_AUTO_COMPACT_TOKEN_LIMIT=300000
+        export GOOSE_SUBAGENT_PROVIDER="opencode_go"
+        export GOOSE_SUBAGENT_MODEL="hy4-flash"
+
+        cd /home/kevin
+
+        nohup "$GOOSE" serve \
+            --platform desktop \
+            --host 0.0.0.0 \
+            --port "$PORT" \
+            --tls \
+            --tls-cert-path "$TLS/server.pem" \
+            --tls-key-path "$TLS/server.key" \
+            > "$LOG" 2>&1 < /dev/null &
+
+        echo $! > "$PID"
+        sleep 1
+
+        if alive; then
+            echo "Goose Mobile host server started."
+            echo "PID: $(cat "$PID")"
+        else
+            echo "Startup failed:"
+            tail -n 20 "$LOG"
+            exit 1
+        fi
+        ;;
+    stop)
+        if alive; then
+            kill "$(cat "$PID")"
+            echo "Goose Mobile host server stopped."
+        fi
+        ;;
+    status)
+        if alive; then
+            echo "Running — PID $(cat "$PID")"
+        else
+            echo "Not running"
+        fi
+        ;;
+    logs)
+        tail -f "$LOG"
+        ;;
+    key)
+        cat "$KEY"
+        ;;
+    ca)
+        cat "$TLS/ca.pem"
+        ;;
+    *)
+        echo "Usage: gm-server-host [start|stop|status|logs|key|ca]"
+        ;;
+esac

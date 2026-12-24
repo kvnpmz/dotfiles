@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+import json
+import sys
+
+CONFIG = "/home/kevin/.config/goose/thinking-proxy/config.json"
+VALID = ("off", "low", "medium", "high", "max")
+
+
+def show():
+    cfg = json.load(open(CONFIG))
+    cur = cfg.get("default_effort") or "unset"
+    print("goose thinking effort: %s\n" % cur)
+    print("applies to: CommandCode + OpenCode Go")
+    print("the Goose UI dropdown overrides this per session")
+    print("\nchange with:  goose-effort off|low|medium|high|max")
+
+
+def set_effort(eff):
+    cfg = json.load(open(CONFIG))
+    cfg["default_effort"] = eff
+    json.dump(cfg, open(CONFIG, "w"), indent=2)
+    print("set to %s" % eff)
+    print("restart the Goose app for it to apply")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        show()
+        sys.exit(0)
+    eff = sys.argv[1].lower()
+    if eff not in VALID:
+        print("usage: goose-effort off|low|medium|high|max")
+        sys.exit(1)
+    set_effort(eff)
