@@ -153,8 +153,6 @@ OPENAI_HOST: http://127.0.0.1:5093
 voice_dictation_preferred_mic: d8f0a40af4bd968a66a140cf9f06ab0cd1cfecb145469272ef8b148369184e88
 LOCAL_WHISPER_MODEL: base
 slash_commands:
-- command: agt
-  recipe_path: /root/.config/goose/recipes/agent-pair.yaml
 - command: rev
   recipe_path: /root/.config/goose/recipes/review-loop.yaml
 - command: monitor
