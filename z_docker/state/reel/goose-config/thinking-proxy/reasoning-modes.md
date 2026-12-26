@@ -44,7 +44,7 @@ working `off`. Exception: `deepseek-v4.1-flash-fast` promotes `off` to `low`.
 | model | off | low | medium | high | max |
 |---|---|---|---|---|---|
 | deepseek-v4.1-flash | ⚠️ → low | ✅ | ✅ | ✅ | ⚠️ → high |
-| muse-ember-1.1-free | ⚠️ → low | ✅ | ✅ | ✅ | ⚠️ → high |
+| muse-ember-1.1 | ⚠️ → low | ✅ | ✅ | ✅ | ⚠️ → high |
 | hy4-flash | ❌ | ❌ | ❌ | ✅ | ⚠️ → high |
 
 Verified: deepseek low = 0 thinking chars, high = 200–2,800. hy4 keeps thinking on
@@ -57,7 +57,7 @@ Use this one when you need the ends of the range. Same models, real values on th
 
 | model | off | low | medium | high | max |
 |---|---|---|---|---|---|
-| muse-ember-1.1-free | ✅ → minimal | ✅ | ✅ | ✅ | ✅ |
+| muse-ember-1.1 | ✅ → minimal | ✅ | ✅ | ✅ | ✅ |
 | deepseek-v4.1-flash | ✅ → none | ✅ | ✅ | ✅ | ✅ |
 | hy4-flash | ✅ → none | ✅ → none | ⚠️ → high | ✅ | ✅ → high |
 

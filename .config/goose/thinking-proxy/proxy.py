@@ -83,7 +83,7 @@ OC_DEEPSEEK = {
 }
 
 OC_MODEL_MAPS = {
-    "muse-ember-1.1-free": OC_EMBER,
+    "muse-ember-1.1": OC_EMBER,
     "deepseek-v4.1-flash": OC_DEEPSEEK,
     "hy4": OC_HY4,
     "hy4-flash": OC_HY4,

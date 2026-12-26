@@ -116,11 +116,11 @@ extensions:
     display_name: Tutorial
     timeout: 300
     bundled: true
-active_provider: codex-acp
+active_provider: opencode_go_cfg
 providers:
   claude-acp:
     enabled: true
-    model: default
+    model: fable
     configured: true
   custom_deepseek:
     enabled: true
@@ -136,7 +136,7 @@ providers:
     configured: true
   opencode_go_cfg:
     enabled: true
-    model: kimi-k3.2-flash
+    model: muse-ember-1.1
     configured: true
   codex-acp:
     enabled: true
